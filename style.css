@@ -153,7 +153,7 @@ th{color:var(--mute);font-weight:400}
 
 @media(min-width:900px){
  .day.peek{grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto auto 1fr;gap:20px 36px;align-items:start}
- .day.peek .stage{grid-area:1/1/4/2;max-width:min(640px,calc(100vh - 120px))}.day.peek header,.day.peek .go,.day.peek .rack{grid-column:2}
+ .day.peek .stage{grid-area:1/1/4/2;justify-self:start;max-width:min(640px,calc(100vh - 120px))}.day.peek header,.day.peek .go,.day.peek .rack{grid-column:2}
  .day.peek header{grid-row:1;padding-top:10px}.day.peek .go{grid-row:2}.day.peek .rack{grid-row:3}
  .day:not(.peek){max-width:640px;margin-inline:auto}
  .cards{columns:2;column-gap:18px}.cards .card{break-inside:avoid}
@@ -302,3 +302,5 @@ nav a{-webkit-touch-callout:none}
  .accts a,.accts button,td a,.info p a{display:inline-block;padding:12px 8px;margin:-12px -8px}
 }
 .card>.game:first-child{border-top:0}
+.strip.note{display:grid;place-items:center;color:var(--mute);font-size:15px}
+.step button{border-radius:8px 8px 0 0}
