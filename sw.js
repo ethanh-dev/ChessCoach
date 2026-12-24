@@ -1,6 +1,6 @@
 // 離線可用：先抓最新版，抓不到才用存下來的。引擎檔不會變，直接用存下來的。
 const CACHE = "chess-weakness";
-const FILES = ["./", "index.html", "style.css", "pieces.css", "app.js", "analysis.js", "extra.js", "board.js", "store.js", "sources.js", "engine.js", "chess.js", "sf.js", "sf.wasm", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png", "manifest.json"];
+const FILES = ["./", "index.html", "style.css", "pieces.css", "app.js", "analysis.js", "extra.js", "board.js", "store.js", "sources.js", "cloud.js", "config.js", "engine.js", "chess.js", "sf.js", "sf.wasm", "icon.svg", "icon-180.png", "icon-192.png", "icon-512.png", "manifest.json"];
 addEventListener("install", e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "no-cache" }))))); });
 addEventListener("activate", e => e.waitUntil(clients.claim()));
 addEventListener("fetch", e => {

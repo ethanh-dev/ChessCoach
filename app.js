@@ -3,6 +3,7 @@ import { Engine } from "./engine.js";
 import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT } from "./analysis.js";
 import { loadGames, saveGame, local } from "./store.js";
 import { SITE, fetchGames, startLogin, finishLogin } from "./sources.js";
+import { cloudOn, cloud, cloudLogin, finishCloudLogin, cloudLogout, cloudErase, forget, syncOnce } from "./cloud.js";
 import { Board, BLUE, RED } from "./board.js";
 import { schedule, levelOf, intervalOf, scanSet, verified, openingLeaks, similar, angleOf } from "./extra.js";
 
@@ -11,7 +12,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;"
 const squares = u => u ? [u.slice(0, 2), u.slice(2, 4)] : [];
 const pct = x => Math.round(x * 100) + "%";
 const opts = { count: 50, tclass: "", depth: 12, daily: 15, sound: true, rated: false, ...local.get("cwa3:opts", {}) };
-const saveOpts = () => local.set("cwa3:opts", opts);
+const saveOpts = () => { local.set("cwa3:optsAt", Date.now()); local.set("cwa3:opts", opts); };
 // user 是這份進度的代號（第一個連接的名稱），accounts 是目前連接的帳號
 let user = local.get("cwa:user", ""), accounts = local.get("cwa3:accounts", null) || { chess: user, lichess: "" }, games = [], page = "today", board = null;
 
@@ -43,9 +44,9 @@ const ask = async (fen, depth) => {
 };
 
 /* ---------- 同步 ---------- */
-let skipped = new Set(), stored = 0;
+let skipped = new Set(), stored = 0, allGames = [];
 async function load(name) {
-  const all = await loadGames(name); stored = all.length;
+  const all = await loadGames(name); stored = all.length; allGames = all.filter(g => !g.skip);
   skipped = new Set(all.filter(g => g.skip).map(g => g.id)); games = all.filter(g => !g.skip && visible(g));
   for (const g of games) for (const m of g.mistakes) if (m.cats[0] !== "stale" && !m.ref.length && isStale(replay(m.fen, [m.played])[0].after)) { m.cats = ["stale"]; m.why = "這步之後對手無路可走，變成和棋。"; }
   sortGames();
@@ -61,10 +62,13 @@ function say(text, bad = false) {
   $(".accts").innerHTML = acctLine();
 }
 const sources = () => Object.entries(accounts).filter(([, name]) => name);
-const acctLine = () => Object.keys(SITE).map(k => accounts[k] ? `<div><span>${SITE[k]}</span><b>${esc(accounts[k])}</b></div>` : `<div><span>${SITE[k]}</span><a href="#settings">連接</a></div>`).join("");
+const cloudLine = () => cloudOn ? `<div><span>雲端</span>${cloud.token ? `<b class="cloud-text">${esc(cloudText())}</b>` : `<a href="#settings">登入</a>`}</div>` : "";
+const acctLine = () => Object.keys(SITE).map(k => accounts[k] ? `<div><span>${SITE[k]}</span><b>${esc(accounts[k])}</b></div>` : `<div><span>${SITE[k]}</span><a href="#settings">連接</a></div>`).join("") + cloudLine();
 const visible = g => { const src = g.src || "chess"; return src === "pgn" || (accounts[src] || "").toLowerCase() === (g.acct || user).toLowerCase(); };
 /** 連接或中斷一個來源。中斷後那邊的對局只是隱藏，重新連接就會回來 */
 async function connect(change) {
+  const at = { ...local.get("cwa3:accountsAt", {}) }; for (const k in change) if (change[k] !== accounts[k]) at[k] = Date.now();
+  local.set("cwa3:accountsAt", at);
   accounts = { ...accounts, ...change }; local.set("cwa3:accounts", accounts);
   // 還沒有任何資料時，打錯名稱重打不會留下錯的代號
   const name = Object.values(change).find(Boolean);
@@ -114,7 +118,7 @@ async function sync({ name = "", pgn = "", auto = false } = {}) {
           if (me.stopped) return;
           if (r) {
             Object.assign(r, { id: item.id, src: item.src, acct: item.acct }); await saveGame(user, r);
-            games = games.filter(g => g.id !== r.id); games.push(r); sortGames();
+            games = games.filter(g => g.id !== r.id); games.push(r); sortGames(); allGames = allGames.filter(g => g.id !== r.id); allGames.push(r);
             if (!had.has(r.id)) added.push(r);
           } else { failed++; if (!pgn) skipped.add(item.id); if (!pgn) await saveGame(user, { id: item.id, skip: true }); }
         } catch (err) {
@@ -131,7 +135,7 @@ async function sync({ name = "", pgn = "", auto = false } = {}) {
     if (!games.length) throw new Error(me.stopped ? "已停止" : pgn ? `棋譜裡找不到「${name}」下的棋，檢查名稱是否一致。` : "這些對局都太短或無法讀取。");
     if (added.length && !first) fresh = { games: added.length, mistakes: added.reduce((s, g) => s + g.mistakes.length, 0) };
     if (added.length && page !== "drill") queue = null;
-    local.set("cwa3:synced", Date.now());
+    local.set("cwa3:synced", Date.now()); cloudSoon(500);
     job = null;
     say(me.stopped ? "已停止，分析完的都有保留" : `已同步，共 ${games.length} 盤` + (failed ? `（${failed} 盤太短或無法讀取，已略過）` : "") + (warn ? `。但是 ${warn}` : ""), !!warn);
   } catch (err) {
@@ -184,7 +188,7 @@ const syncLine = () => `<p class="mute sync-text${noteBad ? " err" : ""}" role="
 function today() {
   if (!games.length) return `<div class="page"><div class="card hero"><h1>找出你一直輸棋的原因</h1>
     <p>分析你最近 ${opts.count} 盤棋，把失誤變成每天的練習題。只讀公開對局，兩邊的帳號之後都能一起連。</p>
-<button class="lichess big" data-act="login"${job ? " disabled" : ""}>用 lichess 登入</button>
+${cloudOn ? (cloud.token ? `<p>已登入雲端，填上你的帳號就能開始。</p>` : `<div class="row" style="margin-top:0"><button class="lichess big" data-act="cloud-login" data-with="google">用 Google 登入</button><button class="lichess big" data-act="cloud-login" data-with="lichess">用 lichess 登入</button></div><p class="mute" style="margin:10px 0 0">登入後，手機和電腦的進度會自動同步。</p>`) : `<button class="lichess big" data-act="login"${job ? " disabled" : ""}>用 lichess 登入</button>`}
     <div class="or">或</div>
     <form data-form="chess"><label>chess.com 名稱<input name="user" value="${esc(accounts.chess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     <div class="row"><button class="primary big"${job ? " disabled" : ""}>${job ? "分析中" : "分析我的對局"}</button>${job ? `<button type="button" data-act="stop">停止</button>` : ""}</div></form>
@@ -216,7 +220,7 @@ const focusCat = () => { const top = topCats(recentMistakes()).filter(([c]) => c
 const puzzleRating = () => local.get("cwa3:prate", null) ?? Math.max(600, Math.min(2400, (g => g ? g.elo + (g.src === "lichess" ? 0 : 300) : 900)(games.find(g => g.elo))));
 function ratePuzzle(rating, score) {
   const me = puzzleRating(), expect = 1 / (1 + 10 ** ((rating - me) / 400));
-  local.set("cwa3:prate", Math.round(Math.max(400, Math.min(2800, me + 40 * (score - expect)))));
+  local.set("cwa3:prateAt", Date.now()); local.set("cwa3:prate", Math.round(Math.max(400, Math.min(2800, me + 40 * (score - expect)))));
 }
 async function startFresh() {
   const el = $("#busy"); if (el) el.textContent = "正在抓題目…";
@@ -278,7 +282,7 @@ function checkScan() {
 function nextScan() {
   S.i++; S.picks = []; S.shown = false; S.t0 = Date.now();
   if (S.i >= S.list.length && S.filling) return render();
-  if (S.i >= S.list.length) { markDay("scan"); const h = local.get("cwa3:scan", []); h.push([day(), S.right, S.list.length, Math.round(S.ms / S.list.length / 1000)]); local.set("cwa3:scan", h.slice(-60)); render(); } else drawScan();
+  if (S.i >= S.list.length) { markDay("scan"); const h = local.get("cwa3:scan", []); h.push([day(), S.right, S.list.length, Math.round(S.ms / S.list.length / 1000), Date.now()]); local.set("cwa3:scan", h.slice(-60)); render(); } else drawScan();
 }
 function scanTrend() {
   const h = local.get("cwa3:scan", []).slice(-7); if (h.length < 2) return "";
@@ -385,7 +389,7 @@ function grade(ok) {
   if (ok && s.cards[p.fen]?.due > day()) return;  // 還沒到期就練，答對不延長間隔
   if (!s.cards[p.fen]) s.log = { [day()]: (s.log[day()] || 0) + 1 };
   const c = schedule(s.cards[p.fen], !ok ? "again" : d.hint > 1 || secs > 60 ? "hard" : secs < 10 * p.line.length && !d.hint ? "easy" : "good");
-  c.due = day(Math.max(1, c.iv));
+  c.due = day(Math.max(1, c.iv)); c.u = Date.now();
   s.cards[p.fen] = c; local.set(pkey(), s);
 }
 async function tryMove(m, dropped) {
@@ -579,6 +583,60 @@ function installCard(always) {
   return `<div class="card"><h2>${mobile ? "裝到主畫面，像 App 一樣用" : "安裝成應用程式"}</h2><p class="mute">全螢幕、沒有網址列，沒網路也能練。</p>${how}${ios && games.length ? `<p class="mute">iPhone 的 App 和 Safari 資料是分開的。想保留進度，先到設定匯出備份，再到 App 裡匯入。</p>` : ""}${always ? "" : `<div class="row"><button class="plain" data-act="no-install">先不要</button></div>`}</div>`;
 }
 
+/* ---------- 雲端同步 ---------- */
+const lichessMethod = () => `<div class="method"><div><b>Lichess</b><p class="mute">${accounts.lichess ? `已連結 ${esc(accounts.lichess)}` : "登入後自動填上名稱，不會保留權限。"}</p></div><button data-act="login"${job ? " disabled" : ""}>${accounts.lichess ? "重新登入" : "連接"}</button></div>`;
+let cloudBusy = false, cloudAgain = false, cloudTimer = 0, cloudNote = "", applying = false;
+const CLOUD_KEYS = /^(cwa:progress:|cwa3:(accounts|opts|extra:|seen|prate|scan|day|won))/;
+local.changed = k => { if (!applying && CLOUD_KEYS.test(k)) cloudSoon(); };
+function cloudSoon(ms = 4000) { if (!cloudOn || !cloud.token) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudSync, ms); }
+// 兩台裝置代號不同時，以比較早建立的那份為準
+const profileSince = () => { let t = local.get("cwa3:since", 0); if (!t) { t = Date.now(); local.set("cwa3:since", t); } return t; };
+const cloudState = () => ({
+  v: 1, user, since: user ? profileSince() : 0, accounts, accountsAt: local.get("cwa3:accountsAt", {}), opts: { ...opts }, optsAt: local.get("cwa3:optsAt", 0),
+  prate: local.get("cwa3:prate", null), prateAt: local.get("cwa3:prateAt", 0), cards: progress().cards, log: progress().log, extra: extras(), won: wonBack(), seen: local.get("cwa3:seen", []), day: local.get("cwa3:day", {}), scan: local.get("cwa3:scan", []),
+});
+async function cloudApply(st) {
+  applying = true;
+  const from = user, before = JSON.stringify(accounts);
+  try {
+    user = st.user || user; accounts = st.accounts; Object.assign(opts, st.opts);
+    for (const [k, v] of [["cwa:user", user], ["cwa3:since", st.since], ["cwa3:accounts", accounts], ["cwa3:accountsAt", st.accountsAt], ["cwa3:opts", opts], ["cwa3:optsAt", st.optsAt], ["cwa3:prate", st.prate], ["cwa3:prateAt", st.prateAt], ["cwa3:won", st.won], ["cwa3:seen", st.seen], ["cwa3:day", st.day], ["cwa3:scan", st.scan], [xkey(), st.extra], [pkey(), { cards: st.cards, log: st.log }]]) local.set(k, v);
+  } finally { applying = false; }
+  // 這台原本用別的代號存對局：搬到共同的代號底下
+  if (from && from.toLowerCase() !== user.toLowerCase()) for (const g of allGames) await saveGame(user, { ...g, src: g.src || "chess", acct: g.acct || from });
+  if (from !== user || before !== JSON.stringify(accounts)) await load(user);
+  if (page !== "drill") { queue = null; drill = null; }
+}
+async function cloudSync() {
+  if (!cloudOn || !cloud.token) return;
+  if (cloudBusy) { cloudAgain = true; return; }
+  cloudBusy = true; clearTimeout(cloudTimer); cloudStatus();
+  let added = 0;
+  try {
+    await syncOnce({
+      state: cloudState, apply: cloudApply,
+      games: async () => allGames.map(g => ({ ...g, src: g.src || "chess", acct: g.acct || user })),
+      addGames: async list => { const have = new Map(allGames.map(g => [g.id, g.depth || 0])); for (const g of list) if (validGame(g) && !(have.get(g.id) >= (g.depth || 0))) { await saveGame(user, g); allGames = allGames.filter(x => x.id !== g.id); allGames.push(g); added++; } },
+    });
+    if (added) {
+      games = allGames.filter(visible); sortGames(); stored = allGames.length;
+      if (page !== "drill") { queue = null; drill = null; }
+    }
+    cloudNote = "";
+  } catch (err) { cloudNote = err.message; }
+  cloudBusy = false; cloudStatus();
+  if (!drill && !S && !P && !G && page !== "scan" || page === "today") render();
+  if (cloudAgain) { cloudAgain = false; cloudSoon(300); }
+}
+const cloudText = () => cloudBusy ? "同步中…" : cloudNote || (cloud.at ? `已同步，${ago(cloud.at)}` : "還沒同步");
+const ago = t => { const m = Math.floor((Date.now() - t) / 60e3); return m < 1 ? "剛剛" : m < 60 ? `${m} 分鐘前` : m < 1440 ? `${Math.floor(m / 60)} 小時前` : `${Math.floor(m / 1440)} 天前`; };
+function cloudStatus() { document.querySelectorAll(".cloud-text").forEach(e => { e.textContent = cloudText(); e.classList.toggle("err", !!cloudNote && !cloudBusy); }); }
+function cloudMethods() {
+  const row = (k, name) => { const a = cloud.accounts.find(x => x.provider === k); return `<div class="method"><div><b>${name}</b><p class="mute">${a && cloud.token ? esc(a.name) : cloud.token ? "連接後，用哪一個登入都是同一份進度。" : "登入後，手機和電腦會自動同步。"}</p></div>${a && cloud.token ? `<span class="ok">已連接</span>` : `<button data-act="cloud-login" data-with="${k}">${cloud.token ? "連接" : "登入"}</button>`}</div>`; };
+  return row("google", "Google") + row("lichess", "Lichess") + (cloud.token ? `<div class="method"><div><b>雲端同步</b><p class="mute cloud-text">${esc(cloudText())}</p></div><button data-act="cloud-sync">立即同步</button></div>
+    <div class="row"><button class="plain" data-act="cloud-logout">登出這台裝置</button><button class="plain" data-act="cloud-erase">刪除雲端資料</button></div>` : cloudNote ? `<p class="mute err">${esc(cloudNote)}</p>` : "");
+}
+
 /* ---------- 設定 ---------- */
 function settings() {
   const o = (k, list) => list.map(([v, t]) => `<option value="${v}"${v == opts[k] ? " selected" : ""}>${t}</option>`).join("");
@@ -588,7 +646,7 @@ function settings() {
         <p class="mute">可以只填一個。清空再儲存，就會中斷那個帳號。只讀公開對局。</p>
         <button class="primary"${job ? " disabled" : ""}>儲存並同步</button></form>
       <h2 style="margin-top:28px">登入方式</h2>
-      <div class="method"><div><b>Lichess</b><p class="mute">${accounts.lichess ? `已連結 ${esc(accounts.lichess)}` : "登入後自動填上名稱，不會保留權限。"}</p></div><button data-act="login"${job ? " disabled" : ""}>${accounts.lichess ? "重新登入" : "連接"}</button></div>
+      ${cloudOn ? cloudMethods() : lichessMethod()}
       <p class="mute" style="margin:10px 0 0">Chess.com 沒有開放給個人網站的登入，填名稱就可以。</p></div>
     <div class="card"><h2>同步偏好</h2>
       <p class="mute">打開網站、切回這個分頁，或按「同步對局」時，會抓新的對局。下面決定抓哪些。</p>
@@ -600,7 +658,7 @@ function settings() {
       <details><summary>改用 PGN 檔的內容</summary><form data-form="pgn"><label>你在棋譜裡的名稱<input name="user" value="${esc(accounts.chess || accounts.lichess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><label style="margin-top:10px">棋譜<textarea name="pgn" rows="5" required></textarea></label><div class="row"><button${job ? " disabled" : ""}>分析棋譜</button></div></form></details></div>
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>走子音效</label><p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
     ${installCard(true)}
-    <div class="card"><h2>備份</h2><p>資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div></div>
+    <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div></div>
     <p class="mute">引擎：<a href="LICENSE.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。同類新題：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：chess.js，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+。</p></div>`;
 }
 
@@ -652,7 +710,7 @@ const act = {
   retry: () => { Object.assign(drill, { phase: "ask", bad: null, after: null }); drawDrill(); },
   give: () => finish(false),
   nextq: nextQ,
-  off: () => { const s = progress(), f = drill.p.fen; s.cards[f] = { ...(s.cards[f] || { box: 0 }), off: true }; local.set(pkey(), s); queue = queue.filter(p => p.fen !== f); nextQ(); },
+  off: () => { const s = progress(), f = drill.p.fen; s.cards[f] = { ...(s.cards[f] || { box: 0 }), off: true, u: Date.now() }; local.set(pkey(), s); queue = queue.filter(p => p.fen !== f); nextQ(); },
   tab: b => stepLine(0, +b.dataset.i), ply: b => stepLine(+b.dataset.i),
   prev: () => page === "games" ? seek(G.i - 1) : stepLine(drill.view.i - 1),
   next: () => page === "games" ? seek(G.i + 1) : stepLine(drill.view.i + 1),
@@ -663,6 +721,13 @@ const act = {
   endplay: () => { const b = P.back; P = null; go(b, true); },
   undo: () => { while (P.moves.length && P.moves.pop().color !== P.me); P.msg = ""; evalPlay(); },
   restart: () => { P.moves = []; P.msg = ""; evalPlay(); },
+  "cloud-login": b => cloudLogin(b.dataset.with).catch(err => say(err.message, true)),
+  "cloud-sync": () => cloudSync(),
+  "cloud-logout": async () => { await cloudLogout(); cloudNote = ""; render(); },
+  "cloud-erase": async b => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "再按一次，刪除雲端資料"; return; }
+    try { await cloudErase(); cloudNote = "雲端資料已刪除，這台裝置的進度還在。"; } catch (err) { cloudNote = err.message; } render();
+  },
   login: () => startLogin().catch(() => say("這個瀏覽器無法登入 lichess，改到設定輸入名稱。", true)),
   export: async () => { const text = JSON.stringify({ app: "cwa", v: 3, user, accounts, games, progress: progress(), extra: extras() }), name = `chess-backup-${user}.json`, file = new File([text], name, { type: "application/json" });
     if (mobile && navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") return; } }
@@ -720,7 +785,8 @@ $("#file").onchange = async e => {
 let openedOn = day();
 const SYNC_EVERY = 10 * 60e3, stale = () => sources().length && games.length && Date.now() - local.get("cwa3:synced", 0) > SYNC_EVERY;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden) { cloudSync(); return; }
+  cloudSoon(300);
   if (openedOn !== day()) { openedOn = day(); if (page !== "drill" && page !== "scan") { queue = null; drill = null; fresh = null; render(); } }
   if (stale()) sync({ auto: true });
 });
@@ -728,6 +794,22 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 
 (async () => {
   if (user) await load(user);
+  if (cloudOn) {
+    let via = null, wrong = "";
+    try { via = await finishCloudLogin(); } catch (err) { wrong = err.message; }
+    if (via || wrong) {
+      if (via) page = "today"; else page = games.length ? "settings" : "today";
+      history.replaceState(null, "", "#" + page); cloudNote = wrong;
+    }
+    route(); say(wrong || (games.length ? `共 ${games.length} 盤` : ""), !!wrong && !games.length);
+    if (via) say("正在從雲端取得進度…");
+    if (cloud.token) await cloudSync();
+    const li = via === "lichess" && !accounts.lichess && cloud.accounts.find(a => a.provider === "lichess")?.name;
+    if (li) await connect({ lichess: li });
+    if (via) { say(cloudNote || (games.length ? `共 ${games.length} 盤` : ""), !!cloudNote); render(); }
+    if (via && sources().length) sync({ auto: games.length > 0 }); else if (stale()) sync({ auto: true });
+    return;
+  }
   let login = null, loginError = "";
   try { login = await finishLogin(); } catch (err) { loginError = err.message; }
   if (login) await connect({ lichess: login });

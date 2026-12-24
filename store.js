@@ -16,5 +16,6 @@ export const loadGames = user => tx("readonly", s => s.getAll(IDBKeyRange.bound(
 export const saveGame = (user, g) => tx("readwrite", s => s.put(g, prefix(user) + g.id)).catch(() => {});
 export const local = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} local.changed?.(k); },
+  changed: null,  // 有進度寫入時通知雲端同步
 };
