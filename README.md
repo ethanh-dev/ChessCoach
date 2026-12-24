@@ -1,6 +1,78 @@
 # 刻意練棋
-輸入 chess.com 使用者名稱，在瀏覽器裡用 Stockfish 找出自己的失誤，產生弱點報告與複習題。不用登入。
 
-## 授權
-引擎為 Stockfish.js（GPL-3.0，見 engine/LICENSE.txt，原始碼 https://github.com/nmrugg/stockfish.js ）。
-棋規使用 chess.js（BSD-2-Clause）。
+**把你下錯的棋，變成每天的練習。**
+
+[打開網站](https://hyx11235813.github.io/ChessCoach/)：填上 chess.com 或 lichess 的名稱就能開始。免費，不用安裝。
+
+![複習一題自己的失誤：顯示正解、當時的走法和勝率變化](docs/drill.png)
+
+## 為什麼做這個
+
+一般的題庫考的是別人的棋。這裡的複習題來自你自己下錯的局面：Stockfish 找出失誤，網站歸類原因，隔幾天再考你一次，直到你記住。
+
+## 功能
+
+- **自動抓對局**：讀取 chess.com 和 lichess 的公開對局，下了新棋會自動補上。
+- **弱點報告**：把失誤分類，告訴你先改哪三件事。
+- **複習失誤**：答得快又對，間隔就拉長；答錯或看了提示，很快會再考。
+- **威脅掃描**：練習一眼看出哪些子有危險。
+- **同類新題**：依照你的弱點，從 lichess 題庫挑沒看過的題目。
+- **看懂每一題**：有箭頭提示、正解的後續走法，也能從那個局面接著跟引擎下。
+
+![弱點報告：最常見的失誤類型與改善建議](docs/report.png)
+
+![今天的訓練：複習失誤、威脅掃描、同類新題](docs/today.png)
+
+## 手機
+
+可以加到主畫面，像 App 一樣全螢幕使用。沒有網路時，也能練習已經分析好的對局。
+
+![手機畫面：今天的訓練、箭頭提示、弱點報告](docs/phone.png)
+
+- **iPhone**：用 Safari 打開，按「分享」，選「加入主畫面」。
+- **Android**：用 Chrome 打開，從選單選「安裝應用程式」或「加到主畫面」。
+
+## 你的資料
+
+- 分析在你的瀏覽器裡執行。沒有登入時，對局分析和進度只存在那台裝置。
+- 登入是選用的，用途是讓手機和電腦的進度同步。登入後，雲端會存 Google 的 Email 或 lichess 名稱、對局分析、練習進度和設定。
+- 想刪除的話，可以在「設定」刪除雲端資料。
+- Google 登入目前只開放給受邀的帳號，其他人可以用 lichess 登入。
+
+## 自己架一份
+
+網站是純靜態檔案，不需要編譯：
+
+```sh
+git clone https://github.com/hyx11235813/ChessCoach.git
+cd ChessCoach
+python3 -m http.server 8000
+```
+
+打開 `http://localhost:8000` 就能用。要放上網路，把檔案放到 GitHub Pages 之類的靜態空間即可。
+
+<details>
+<summary>加上雲端同步（選用）</summary>
+
+後端是一個 Cloudflare Worker 加 D1 資料庫。
+
+1. 建立 D1 資料庫和 Worker，把 [`cloud/worker.js`](cloud/worker.js) 貼進 Worker。
+2. 在 Worker 新增 D1 繫結，名稱為 `DB`。資料表會自動建立。
+3. 新增變數 `APP_URL`，填你的網站網址。
+4. 要用 Google 登入，就在 Google Cloud 建立「網頁應用程式」用戶端，重新導向 URI 填 `https://你的 Worker 網址/callback/google`，再把用戶端 ID 和密鑰存成 `GOOGLE_CLIENT_ID` 與 `GOOGLE_CLIENT_SECRET`。密鑰要存成 Secret，不要放進程式碼。
+5. 把 Worker 網址填進 [`config.js`](config.js)。留空就不使用雲端。
+
+預設最多 20 人註冊，可以用變數 `MAX_USERS` 調整。
+
+</details>
+
+## 使用的開源專案
+
+| 用途 | 專案 | 授權 |
+|---|---|---|
+| 棋局分析 | [Stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0，見 [LICENSE.txt](LICENSE.txt) |
+| 棋規 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause |
+| 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+ |
+| 同類新題 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
+
+這個網站與 chess.com、lichess 沒有隸屬關係。截圖使用示範資料。
