@@ -104,3 +104,17 @@ export async function similar(angle, seen, difficulty) {
   return puzzles.filter(p => !seen.includes(p.puzzle.id) && !(angle === "hangingPiece" && p.puzzle.themes.some(t => /^mate/.test(t))))
     .map(p => { try { return fromLichess(p, angle); } catch { return null; } }).filter(Boolean);
 }
+
+/* ---------- 練習有沒有用：比較開始練之前和之後的實戰 ---------- */
+export const TRAIN_N = 5;
+const NEED_BEFORE = 10, NEED_AFTER = 20;
+const playedAt = g => Date.parse(`${g.date}T${g.time || "12:00:00"}Z`);
+/** start 之後的對局和之前的比，差距大於隨機波動才下結論 */
+export function effect(games, cat, start) {
+  const sum = l => { const moves = l.reduce((s, g) => s + g.moves, 0), n = l.reduce((s, g) => s + g.mistakes.filter(m => m.cats[0] === cat).length, 0); return { games: l.length, moves, n, rate: moves ? n / moves * 100 : 0 }; };
+  const known = games.filter(g => playedAt(g)), b = sum(known.filter(g => playedAt(g) < start)), a = sum(known.filter(g => playedAt(g) >= start));
+  if (a.games < NEED_AFTER || b.games < NEED_BEFORE) return { state: "wait", need: Math.max(0, NEED_AFTER - a.games), b, a };
+  // 兩段的總次數固定時，後段次數服從二項分布，用常態近似檢定
+  const n = a.n + b.n, p = a.moves / (a.moves + b.moves), z = n ? (a.n - n * p) / Math.sqrt(n * p * (1 - p)) : 0;
+  return { state: n < 8 || Math.abs(z) < 2 ? "same" : z < 0 ? "better" : "worse", b, a };
+}

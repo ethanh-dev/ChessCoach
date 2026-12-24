@@ -31,7 +31,8 @@ button:disabled{opacity:.45;cursor:default}
 .plain{border-color:transparent;background:none}
 .big{font-size:19px;padding:14px 30px}
 label{display:block;font-size:14px;color:var(--mute)}
-label input,label select,textarea{display:block;width:100%;margin-top:4px}
+label input,label select,textarea{display:block;width:100%;margin-top:4px;font-size:16px}
+.m-only{display:none}
 input[type=checkbox]{display:inline;width:20px;min-height:20px;margin:0 8px 0 0;vertical-align:middle;accent-color:var(--gold)}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:14px 0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
@@ -108,7 +109,7 @@ th{color:var(--mute);font-weight:400}
 .evalbar{height:14px;border:2px solid var(--edge);margin:6px 0 14px;background:#0f0c09}.evalbar div{height:100%;background:var(--ink);transition:width .3s}
 
 @media(max-width:1180px){
- .split{grid-template-columns:1fr;gap:18px}.stage{max-width:min(620px,calc(100vh - 90px))}.side{width:100%;max-width:620px;justify-self:center}
+ .split{grid-template-columns:1fr;gap:18px}.stage{max-width:min(620px,calc(100vh - 170px))}.side{width:100%;max-width:620px;justify-self:center}
 }
 @media(max-width:720px){
  .stage{max-width:560px}
@@ -126,6 +127,25 @@ th{color:var(--mute);font-weight:400}
  .weak{align-items:flex-start;flex-direction:column;gap:8px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* 平板直放：主要按鈕固定在底部，不用捲動就按得到 */
+@media(min-width:721px) and (max-width:1180px) and (min-height:501px) and (orientation:portrait),(min-width:721px) and (max-width:899px) and (min-height:501px){
+ .focus main{padding-bottom:110px}
+ .focus .bar-main{position:fixed;inset:auto 0 0 216px;margin:0;padding:12px 28px;background:var(--panel);border-top:2px solid var(--edge);z-index:7;justify-content:center}
+ .focus .bar-main:empty{display:none}
+ .focus .bar-main button{flex:1;max-width:300px;min-height:52px}
+}
+/* 平板橫放：選單縮成窄欄，棋盤和說明並排 */
+@media(min-width:900px) and (max-width:1180px) and (min-height:501px) and (orientation:landscape){
+ body{grid-template-columns:84px minmax(0,1fr)}
+ .brand{font-size:0;gap:0;justify-content:center;padding:18px 0}
+ nav a{flex-direction:column;gap:3px;font-size:13px;padding:12px 0}
+ .side-foot{margin:auto 8px 12px}.side-foot .accts,.sync span,.side-foot progress{display:none}.sync{justify-content:center;padding:10px 0}
+ main{padding:24px 20px}
+ .split{grid-template-columns:minmax(0,1fr) 304px;gap:24px}.stage{max-width:calc(100vh - 56px)}
+ .side{position:sticky;top:24px;max-height:calc(100vh - 48px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+ .bar-main{position:sticky;bottom:-20px;background:var(--panel);margin:14px 0 -20px;padding:12px 0 20px;z-index:2}
+}
 
 /* 右側內容變長時棋盤不動：預留捲軸寬度，資訊欄自己捲動 */
 html{scrollbar-gutter:stable}
@@ -177,10 +197,16 @@ nav a{-webkit-touch-callout:none}
  .focus .frame{border-width:0 0 2px;box-shadow:none}
  .focus .side{border:0;box-shadow:none;background:none;max-width:none;padding:14px 16px}
  .focus .side .head{display:none}
- .focus .side .track{height:8px;border-width:1px;margin-bottom:12px}
+ .focus .side .track,.focus .d-only{display:none}
+ .m-only{display:inline-flex}
+ .focus .side{display:flex;flex-direction:column}
+ .focus .side .pips{order:9;margin-top:14px}.focus .side .lead{order:-1}
+ .focus .side .turn,.focus .side .verdict{margin-top:0}
+ .focus .side label{order:8}
  .focus .bar-main{position:fixed;inset:auto 0 0;margin:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:2px solid var(--edge);z-index:7;flex-wrap:nowrap}
  .focus .bar-main:empty{display:none}
- .focus .bar-main button{flex:1;min-height:52px;font-size:17px}
+ .focus .bar-main button{flex:1;min-height:52px;font-size:17px;padding-inline:8px}
+ .focus .bar-main .primary,.focus .bar-main .wide{flex:2.4}
 }
 /* 手機橫放：棋盤在左，說明在右 */
 @media(max-height:500px) and (orientation:landscape){
@@ -192,12 +218,16 @@ nav a{-webkit-touch-callout:none}
  .focus .stage{width:calc(100vh - 24px);width:calc(100svh - 24px);max-width:none}
  .focus .side{max-width:none;max-height:none;position:static}
  .focus .side .head{display:flex}
+ .focus .stage{position:sticky;top:8px}
  .focus .bar-main{position:sticky;bottom:0;inset:auto auto 0}
 }
 
 @media(max-width:720px) and (min-height:600px) and (orientation:portrait){
  /* 看解說時棋盤固定在上面 */
  .focus .stage{position:sticky;top:calc(50px + env(safe-area-inset-top));z-index:4}
+}
+@media(min-width:500px) and (max-width:720px) and (min-height:501px){
+ .focus .stage{max-width:min(100%,52vh);max-width:min(100%,52svh)}
 }
 @media(max-height:500px) and (orientation:landscape){
  .focus .bar-main{background:var(--panel);margin:14px 0 -16px;padding:10px 0;width:100%;z-index:5}
@@ -222,3 +252,18 @@ nav a{-webkit-touch-callout:none}
 .stack{display:grid;gap:14px}.stack p{margin:0}.stack button{justify-self:start}
 form.row input{flex:1;min-width:0;width:auto}
 .method{display:flex;justify-content:space-between;align-items:center;gap:16px;border:2px solid var(--rule);padding:12px 16px}.method p{margin:2px 0 0}.method button{flex:none}
+
+/* 練習前後比較 */
+.eff{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:12px 0;border-top:1px solid var(--rule)}
+.eff:first-of-type{border-top:0}
+.eff p{grid-column:1/-1;margin:0}
+
+/* 觸控裝置：可以按的東西至少 44px 高 */
+@media(pointer:coarse){
+ .line button,.moves button{min-height:44px}.moves span{display:flex;align-items:center}
+ .bars button{min-height:44px}
+ .tabs button{min-height:44px}
+ summary,label:has(>input[type=checkbox]){min-height:44px;display:flex;align-items:center}
+ summary::before{content:"＋";margin-right:8px}details[open]>summary::before{content:"－"}
+ .accts a,.accts button,td a,.focus .side p a{display:inline-block;padding:11px 8px;margin:-11px -8px}
+}

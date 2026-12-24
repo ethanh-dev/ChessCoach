@@ -50,6 +50,9 @@ export async function cloudErase() { await api("DELETE", "/me"); forget(); }
 
 /* ---------- 合併 ---------- */
 const newer = (a, b, at) => (b?.[at] || 0) > (a?.[at] || 0) ? b : a;
+/** 每一類最早的幾次練習時間；跟 extra.js 的 TRAIN_N 一致 */
+export const mergeTrained = (a = {}, b = {}) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].sort().map(k => [k, [...new Set([...(a[k] || []), ...(b[k] || [])])].sort((x, y) => x - y).slice(0, 5)]));
+export const cleanTrained = t => Object.fromEntries(Object.entries(t && typeof t === "object" ? t : {}).filter(([, v]) => Array.isArray(v) && v.every(Number.isFinite)));
 /** 兩份進度合成一份：每一題、每個帳號、每項設定各自取比較新的，順序不影響結果 */
 export function mergeState(a, b) {
   if (!a || !b) return a || b;
@@ -72,6 +75,7 @@ export function mergeState(a, b) {
     accounts: { chess: acct("chess"), lichess: acct("lichess") }, accountsAt: union(a.accountsAt, b.accountsAt, (m = 0, n = 0) => Math.max(m, n)),
     opts: opt.opts, optsAt: opt.optsAt || 0, prate: rate.prate ?? null, prateAt: rate.prateAt || 0,
     cards: union(a.cards, b.cards, card), log: union(a.log, b.log, (m = 0, n = 0) => Math.max(m, n)), extra: union(a.extra, b.extra),
+    trained: mergeTrained(a.trained, b.trained),
     won: union(a.won, b.won), seen: uniq([...(a.seen || []), ...(b.seen || [])]).slice(-1500), day: late(a.day, b.day) || {},
     scan: uniq([...(a.scan || []), ...(b.scan || [])]).sort((x, y) => (x[4] || 0) - (y[4] || 0) || String(x[0]).localeCompare(y[0])).slice(-60),
   };
