@@ -81,7 +81,7 @@ function themes(moves) {
   if (!moves.length) return found;
   const first = moves[0], pov = first.color, foe = pov === "w" ? "b" : "w";
   if (first.captured && VALUE[first.captured] - exchange(first.after, first.to) >= (first.captured === "p" ? 1 : 2))
-    add("hang", first, NAME[first.captured] + first.to);
+    add("hang", first, first.flags.includes("e") ? "過路兵" : NAME[first.captured] + first.to);
 
   for (let i = 0; i < Math.min(moves.length, 5); i += 2) {
     const m = moves[i], reply = moves[i + 1], follow = moves[i + 2];
@@ -159,6 +159,8 @@ export function classify(played, before, after, pv, ref) {
     for (const t of themes(pv)) add("m:" + t.k, `${t.text}。`);
     if (win >= 2) add("m:combo", `${THEME.combo(best)}。`);
   }
+  // 只丟一兵但後面還有更大的戰術時，主因是戰術
+  if (["left", "into"].includes(tags[0]) && reply?.captured === "p" && lost >= 3) { const i = tags.findIndex(t => /^a:(fork|pin|skewer|discovered|trapped)$/.test(t)); if (i > 0) tags.unshift(tags.splice(i, 1)[0]); }
   if (!tags.length) add("other", `較好的走法是 ${best.san}。`);
   if (tags.length > 1) for (const c of ["a:combo", "m:combo"]) { const i = tags.indexOf(c); if (i > 0) tags.splice(i, 1); }
   return { cats: tags.slice(0, 3), why: why[tags[0]] };

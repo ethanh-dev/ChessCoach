@@ -32,10 +32,25 @@ export function targets(fen, mode) {
   return { squares: out, from: Object.fromEntries(out.map(s => [s, c.attackers(s, hit)])) };
 }
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
+/**
+ * 用引擎核對答案。換子算出來「會賺」的，吃完必須真的比較好；沒列出的，吃了不能暗藏便宜。
+ * 有爭議的題目回傳 false，直接不出。
+ */
+export async function verified(q, ask) {
+  const swap = f => { const p = f.split(" "); p[1] = p[1] === "w" ? "b" : "w"; p[3] = "-"; return p.join(" "); };
+  const other = swap(q.fen), hit = q.mode === "mine" ? other : q.fen, calm = q.mode === "mine" ? q.fen : other;
+  let c; try { new Chess(calm); c = new Chess(hit); } catch { return false; }
+  if (new Chess(q.fen).inCheck()) return false;
+  const cp = r => r.mate != null ? (r.mate > 0 ? 2000 : -2000) : Math.max(-2000, Math.min(2000, r.cp));
+  const base = -cp(await ask(calm, 12)); if (Math.abs(base) > 1200) return false;
+  const best = {};
+  for (const m of c.moves({ verbose: true })) if (m.captured && !m.flags.includes("e")) best[m.to] = Math.max(best[m.to] ?? -9999, -cp(await ask(m.after, 12)));
+  return Object.entries(best).every(([s, v]) => q.squares.includes(s) ? v >= base + 70 : v <= base + 90);
+}
 /** 從自己的對局出題，優先挑你真的漏看過的局面 */
 export function scanSet(games, n = 10) {
   const missed = shuffle(games.flatMap(g => g.mistakes.filter(m => m.cats.some(c => ["left", "m:hang"].includes(c))).map(m => ({ fen: m.fen, mode: m.cats.includes("left") ? "mine" : "foe", last: m.last, g, me: g.me }))));
-  const random = shuffle(games.slice(0, 60)).map((g, i) => {
+  const random = shuffle([...games.slice(0, 60), ...games.slice(0, 60)]).map((g, i) => {
     const moves = replay(g.start, g.uci), pool = moves.filter((m, k) => m.color === g.me && k > 9), m = pool[Math.random() * pool.length | 0];
     return m && { fen: m.before, mode: i % 3 ? "mine" : "foe", last: g.uci[moves.indexOf(m) - 1], g, me: g.me };
   }).filter(Boolean);
@@ -48,8 +63,8 @@ export function scanSet(games, n = 10) {
     if (!t.squares.length) empty++;
     seen.add(q.fen); out.push({ ...q, ...t });
   } };
-  take(missed, Math.ceil(n / 2)); take(random, n); take(missed, n);
-  return shuffle(out);
+  for (let i = 1; out.length < n && i < 8; i++) { take(missed.splice(0, 6), Math.min(n, out.length + 3)); take(random.splice(0, 10), Math.min(n, out.length + 3)); }
+  return out;
 }
 
 /* ---------- 開局老毛病：同一局面反覆走出虧損的同一步 ---------- */
