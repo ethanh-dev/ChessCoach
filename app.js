@@ -16,6 +16,7 @@ let user = local.get("cwa:user", ""), games = [], page = "today", board = null;
 /* ---------- 聲音 ---------- */
 let audio;
 function beep(kind) {
+  if (opts.sound && kind !== "move") navigator.vibrate?.(kind === "ok" ? 18 : [30, 50, 30]);
   if (!opts.sound) return;
   try {
     audio ||= new AudioContext();
@@ -178,7 +179,7 @@ function today() {
     <p>輸入 chess.com 名稱，會分析你最近 ${opts.count} 盤棋，把失誤變成練習題。只讀公開對局，不用登入。</p>
     <form data-form="start"><label>chess.com 名稱<input name="user" value="${esc(user)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     <div class="row"><button class="primary big"${job ? " disabled" : ""}>${job ? "分析中" : "分析我的對局"}</button>${job ? `<button type="button" data-act="stop">停止</button>` : ""}</div></form>
-    ${syncLine()}${job ? `<p class="mute">第一次要幾分鐘，這個分頁要開著。有結果就會先顯示。</p>` : ""}</div></div>`;
+    ${syncLine()}${job ? `<p class="mute">第一次要幾分鐘，這個畫面要開著。有結果就會先顯示。</p>` : ""}</div>${job ? "" : installCard()}</div>`;
   const s = progress(), keep = filter; filter = ""; const n = queue?.length && !keep && !setName ? queue.length : plan().length; filter = keep;
   const pool = puzzles(), known = pool.filter(p => levelOf(s.cards[p.fen]) >= 4).length, t = dayState(), focus = focusCat();
   const steps = [
@@ -191,6 +192,7 @@ function today() {
       ${steps.map((x, i) => `<div class="step${x.done ? " done" : ""}"><i>${x.done ? "✓" : i + 1}</i><div><b>${x.name}</b><p class="mute">${x.text}</p></div><button data-act="${x.act}" class="${i === at ? "primary" : ""}"${x.act === "drill" && !n ? " disabled" : ""}>${x.done ? (x.act === "drill" ? "完成" : "再練") : "開始"}</button></div>`).join("")}
       <p class="mute" id="busy" style="margin:14px 0 0">${at < 0 ? "去下一盤棋，新的失誤會自動排進來。" : ""}</p></div>
     ${fresh ? `<div class="card"><h2>新對局 ${fresh.games} 盤，找到 ${fresh.mistakes} 個失誤</h2><p class="mute" style="margin:0">已經排進複習。</p></div>` : ""}
+    ${installCard()}
     <div class="card"><h2>記住了多少</h2><p class="mute">題庫 ${pool.length} 題，已熟練 ${known} 題</p><div class="track" style="margin-bottom:0"><div style="width:${pool.length ? known / pool.length * 100 : 0}%"></div></div>${scanTrend()}</div>
     <div class="card"><h2>最近的對局</h2>${games.slice(0, 5).map(gameRow).join("")}
       <div class="row"><button data-act="sync"${job ? " disabled" : ""}>抓新對局</button>${job ? `<button data-act="stop">停止</button>` : ""}</div>${syncLine()}</div></div>`;
@@ -258,6 +260,7 @@ function drawScan() {
     <p>${own ? "點出所有「對手吃了會賺」的你的子，兵也算。" : "點出所有「你吃了會賺」的對手的子，兵也算。"}有保護、換掉不虧的不用點。</p>
     ${S.shown ? `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "全對" : [miss.length && `漏了 ${miss.join("、")}`, extra.length && `${extra.join("、")} 其實沒事`].filter(Boolean).join("；")}</div><p class="mute">${q.squares.length ? "箭頭是可以吃它的子。" : "這個局面沒有。確認沒有危險，也是該養成的習慣。"}</p>` : `<p class="mute">已選 ${S.picks.length} 顆</p>`}
     <div class="row bar-main">${S.shown ? `<button class="primary" data-act="scan-next">下一題</button>` : `<button class="primary" data-act="scan-check">${S.picks.length ? "選好了" : "都沒有"}</button>`}</div>`;
+  syncBar();
 }
 function checkScan() {
   const q = S.list[S.i]; S.ok = q.squares.length === S.picks.length && q.squares.every(s => S.picks.includes(s));
@@ -358,6 +361,7 @@ function panel() {
     bar = `<button class="primary" data-act="nextq">下一題</button>`;
   }
   el.innerHTML = top + body + `<div class="row bar-main">${bar}</div>` + (d.phase === "ask" && !d.step && !setName ? filterBox() : "");
+  syncBar();
 }
 const dueText = due => { const n = Math.round((new Date(due) - new Date(day())) / 864e5); return n <= 0 ? "今天" : n === 1 ? "明天" : `${n} 天後`; };
 
@@ -508,8 +512,8 @@ function drawGame(prev) {
     <p class="mute" style="margin-top:6px">你的勝率 ${pct(g.wp[i])}。紅線是失誤。</p>
     ${bad ? `<p><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${esc(bad.why)}</p>` : ""}
     <div class="moves">${list}</div>
-    <div class="steps"><button data-act="prev" aria-label="上一步"${i ? "" : " disabled"}>◀</button><button data-act="next" aria-label="下一步"${i < moves.length ? "" : " disabled"}>▶</button></div>
-    <div class="row"><button data-act="jump"${g.mistakes.length ? "" : " disabled"}>下一個失誤</button><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button class="primary" data-act="filter" data-f="game:${esc(g.id)}">練這盤的失誤</button>` : ""}</div>`;
+    <div class="row"><button data-act="jump"${g.mistakes.length ? "" : " disabled"}>下一個失誤</button><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button class="primary" data-act="filter" data-f="game:${esc(g.id)}">練這盤的失誤</button>` : ""}</div>
+    <div class="steps bar-main"><button data-act="prev" aria-label="上一步"${i ? "" : " disabled"}>◀</button><button data-act="next" aria-label="下一步"${i < moves.length ? "" : " disabled"}>▶</button></div>`;
   const on = $(".moves .on"); if (on) on.parentElement.scrollTop = on.offsetTop - on.parentElement.offsetTop - 100;
 }
 const seek = i => { const p = G.i; G.i = Math.max(0, Math.min(G.moves.length, i)); drawGame(p); };
@@ -548,6 +552,21 @@ async function playMove(m, dropped) {
   if (P === s && before != null && s.wp != null && before - s.wp > .15) { s.msg = `${m.san} 讓勝率從 ${pct(before)} 掉到 ${pct(s.wp)}，可以悔棋重想。`; drawPlay(); }
 }
 
+/* ---------- 安裝成 App ---------- */
+let installEvent = null;
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), mobile = ios || /Android/.test(navigator.userAgent);
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; if (page === "today" || page === "settings") render(); });
+addEventListener("appinstalled", () => { installEvent = null; render(); });
+function installCard(always) {
+  if (installed() || (!always && (!mobile || local.get("cwa3:noinstall", "")))) return "";
+  const how = /Line\/|FBAN|FBAV|Instagram/.test(navigator.userAgent) ? `<p>先點右上角選單，選「用瀏覽器開啟」，再從瀏覽器安裝。</p>`
+    : installEvent ? `<button class="primary" data-act="install">安裝</button>`
+    : ios ? `<ol><li>點瀏覽器的分享按鈕 <svg class="share" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4M7 11H5v10h14V11h-2"/></svg></li><li>往下找「加入主畫面」</li><li>按「加入」</li></ol>`
+    : `<p>打開瀏覽器選單，選「安裝應用程式」或「加到主畫面」。</p>`;
+  return `<div class="card"><h2>${mobile ? "裝到主畫面，像 App 一樣用" : "安裝成應用程式"}</h2><p class="mute">全螢幕、沒有網址列，沒網路也能練。</p>${how}${ios && games.length ? `<p class="mute">iPhone 的 App 和 Safari 資料是分開的。想保留進度，先到設定匯出備份，再到 App 裡匯入。</p>` : ""}${always ? "" : `<div class="row"><button class="plain" data-act="no-install">先不要</button></div>`}</div>`;
+}
+
 /* ---------- 設定 ---------- */
 function settings() {
   const o = (k, list) => list.map(([v, t]) => `<option value="${v}"${v == opts[k] ? " selected" : ""}>${t}</option>`).join("");
@@ -559,19 +578,35 @@ function settings() {
       <details><summary>改用 PGN 檔的內容</summary><textarea name="pgn" rows="5" placeholder="貼上棋譜，名稱要和上面一致"></textarea></details>
       <div class="row"><button class="primary" data-act="sync-form"${job ? " disabled" : ""}>分析對局</button><button type="button" data-act="stop">停止</button></div>${syncLine()}</form></div>
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>走子音效</label><p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
+    ${installCard(true)}
     <div class="card"><h2>備份</h2><p>資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div></div>
     <p class="mute">引擎：<a href="LICENSE.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。同類新題：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：chess.js，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+。</p></div>`;
 }
 
 /* ---------- 路由與事件 ---------- */
 const PAGES = { today, scan: scanPage, drill: drillPage, report, games: gamesPage, settings, play: () => P ? `<div class="split"><div class="stage"><div id="board"></div></div><div class="card side" id="panel"></div></div>` : today() };
+/** 手機上做題、覆盤、對弈時是全螢幕：收起底部選單，改用頂欄返回 */
+function syncBar() {
+  const on = !!$("#board"), h = $("#panel .head h2"), r = $("#panel .head .mute");
+  document.body.classList.toggle("focus", on); $("#bar").hidden = !on;
+  if (on) { $("#bar b").textContent = h?.textContent || ""; $("#bar span").textContent = r?.textContent || ""; }
+}
+let lastPage = "";
 function render() {
   board = null; main.innerHTML = PAGES[page]();
+  if (lastPage !== page) { main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter"); lastPage = page; }
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.hash === "#" + (page === "play" ? P?.back : page === "scan" ? "today" : page)));
   if (page === "drill" && drill) drawDrill();
   if (page === "games" && G) drawGame();
   if (page === "play" && P) drawPlay();
   if (page === "scan" && S) drawScan();
+  syncBar(); badge();
+}
+/** 已安裝時，圖示上顯示今天還有幾題要複習 */
+function badge() {
+  if (!installed() || !navigator.setAppBadge || !games.length) return;
+  const s = progress(), n = puzzles().filter(p => s.cards[p.fen]?.due <= day()).length;
+  (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 function go(p, keep) {
   if (p === "games" && !keep) G = null;
@@ -589,6 +624,9 @@ const act = {
   open: b => openGame(b.dataset.id, b.dataset.ply ? +b.dataset.ply : undefined),
   scan: startScan, "scan-check": checkScan, "scan-next": nextScan, fresh: startFresh, leaks: startLeaks,
   convert: b => { const g = games.find(x => x.id === b.dataset.id), m = g.mistakes.find(x => x.ply === +b.dataset.ply); startPlay(m.fen, g.me, "report", true); },
+  "bar-back": () => page === "play" ? act.endplay() : page === "games" ? go("games") : go("today"),
+  install: async () => { const e = installEvent; installEvent = null; await e.prompt(); render(); },
+  "no-install": () => { local.set("cwa3:noinstall", day()); render(); },
   hint: () => { drill.hint = Math.min(2, drill.hint + 1); drawDrill(); },
   retry: () => { Object.assign(drill, { phase: "ask", bad: null, after: null }); drawDrill(); },
   give: () => finish(false),
@@ -604,7 +642,9 @@ const act = {
   endplay: () => { const b = P.back; P = null; go(b, true); },
   undo: () => { while (P.moves.length && P.moves.pop().color !== P.me); P.msg = ""; evalPlay(); },
   restart: () => { P.moves = []; P.msg = ""; evalPlay(); },
-  export: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: "cwa", v: 3, user, games, progress: progress(), extra: extras() })], { type: "application/json" })); a.download = `chess-backup-${user}.json`; a.click(); },
+  export: async () => { const text = JSON.stringify({ app: "cwa", v: 3, user, games, progress: progress(), extra: extras() }), name = `chess-backup-${user}.json`, file = new File([text], name, { type: "application/json" });
+    if (mobile && navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click(); },
   import: () => $("#file").click(),
 };
 document.addEventListener("click", e => {

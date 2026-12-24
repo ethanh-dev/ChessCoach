@@ -148,3 +148,59 @@ html{scrollbar-gutter:stable}
 .step b{font-size:17px}.step p{margin:0}
 .step button{min-width:88px}
 .elo{display:block;width:100%;height:120px;background:#0f0c09;border:2px solid var(--edge);padding:4px 0}
+
+/* ---------- 手機 App 體驗 ---------- */
+#bar{display:none}
+.share{width:20px;height:20px;vertical-align:-4px;fill:none;stroke:var(--gold);stroke-width:2}
+html{-webkit-text-size-adjust:100%}
+button,a,select,.board{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,nav,.head,.step b,.frame{user-select:none;-webkit-user-select:none}
+nav a{-webkit-touch-callout:none}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}}
+@media(max-width:720px){
+ html,body{overscroll-behavior-y:none}
+ html{scrollbar-gutter:auto}
+ body{padding-top:env(safe-area-inset-top)}
+ main{padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
+ main.enter{animation:enter .16s ease-out}
+ nav a:active,button:active:not(:disabled){background:var(--hover)}
+ .primary:active:not(:disabled){background:#b98a50}
+ /* 做題時全螢幕 */
+ .focus{padding-top:0;padding-bottom:0}
+ .focus aside{display:none}
+ .focus #bar{display:flex;align-items:center;gap:4px;position:sticky;top:0;z-index:8;background:var(--panel);border-bottom:2px solid var(--edge);padding:env(safe-area-inset-top) 14px 0 2px}
+ #bar button{border:0;background:none;width:48px;height:48px;padding:0}
+ #bar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.5}
+ #bar b{flex:1;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #bar span{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+ .focus main{padding:0 0 calc(88px + env(safe-area-inset-bottom))}
+ .focus .split{gap:0}
+ .focus .stage{max-width:min(100%,62vh);max-width:min(100%,62svh)}
+ .focus .frame{border-width:0 0 2px;box-shadow:none}
+ .focus .side{border:0;box-shadow:none;background:none;max-width:none;padding:14px 16px}
+ .focus .side .head{display:none}
+ .focus .side .track{height:8px;border-width:1px;margin-bottom:12px}
+ .focus .bar-main{position:fixed;inset:auto 0 0;margin:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:2px solid var(--edge);z-index:7;flex-wrap:nowrap}
+ .focus .bar-main:empty{display:none}
+ .focus .bar-main button{flex:1;min-height:52px;font-size:17px}
+}
+/* 手機橫放：棋盤在左，說明在右 */
+@media(max-height:500px) and (orientation:landscape){
+ body.focus{display:block}
+ .focus aside{display:none}
+ .focus #bar{display:none}
+ .focus main{padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))}
+ .focus .split{grid-template-columns:auto minmax(0,1fr);gap:16px}
+ .focus .stage{width:calc(100vh - 24px);width:calc(100svh - 24px);max-width:none}
+ .focus .side{max-width:none;max-height:none;position:static}
+ .focus .side .head{display:flex}
+ .focus .bar-main{position:sticky;bottom:0;inset:auto auto 0}
+}
+
+@media(max-width:720px) and (min-height:600px) and (orientation:portrait){
+ /* 看解說時棋盤固定在上面 */
+ .focus .stage{position:sticky;top:calc(50px + env(safe-area-inset-top));z-index:4}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .focus .bar-main{background:var(--panel);margin:14px 0 -16px;padding:10px 0;width:100%;z-index:5}
+}

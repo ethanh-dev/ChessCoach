@@ -1,1 +1,72 @@
-{"name":"棋弱點","short_name":"棋弱點","description":"把你下錯的棋變成練習","lang":"zh-Hant","start_url":".","scope":".","display":"standalone","background_color":"#181410","theme_color":"#181410","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}
+{
+ "id": "./",
+ "name": "棋弱點",
+ "short_name": "棋弱點",
+ "description": "把你下錯的棋變成每天的練習",
+ "lang": "zh-Hant",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#181410",
+ "theme_color": "#181410",
+ "categories": [
+  "games",
+  "education"
+ ],
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "複習失誤",
+   "url": "./#drill",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "威脅掃描",
+   "url": "./#scan",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  }
+ ],
+ "screenshots": [
+  {
+   "src": "splash/shot-1.png",
+   "sizes": "780x1688",
+   "type": "image/png",
+   "form_factor": "narrow",
+   "label": "今天的訓練"
+  },
+  {
+   "src": "splash/shot-2.png",
+   "sizes": "780x1688",
+   "type": "image/png",
+   "form_factor": "narrow",
+   "label": "複習失誤"
+  }
+ ]
+}
