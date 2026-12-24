@@ -10,7 +10,7 @@ const $ = s => document.querySelector(s), main = $("#main");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const squares = u => u ? [u.slice(0, 2), u.slice(2, 4)] : [];
 const pct = x => Math.round(x * 100) + "%";
-const opts = { count: 50, tclass: "", depth: 12, daily: 15, sound: true, ...local.get("cwa3:opts", {}) };
+const opts = { count: 50, tclass: "", depth: 12, daily: 15, sound: true, rated: false, ...local.get("cwa3:opts", {}) };
 const saveOpts = () => local.set("cwa3:opts", opts);
 // user 是這份進度的代號（第一個連接的名稱），accounts 是目前連接的帳號
 let user = local.get("cwa:user", ""), accounts = local.get("cwa3:accounts", null) || { chess: user, lichess: "" }, games = [], page = "today", board = null;
@@ -64,9 +64,10 @@ const sources = () => Object.entries(accounts).filter(([, name]) => name);
 const acctLine = () => Object.keys(SITE).map(k => accounts[k] ? `<div><span>${SITE[k]}</span><b>${esc(accounts[k])}</b></div>` : `<div><span>${SITE[k]}</span><a href="#settings">連接</a></div>`).join("");
 const visible = g => { const src = g.src || "chess"; return src === "pgn" || (accounts[src] || "").toLowerCase() === (g.acct || user).toLowerCase(); };
 /** 連接或中斷一個來源。中斷後那邊的對局只是隱藏，重新連接就會回來 */
-async function connect(src, name) {
-  accounts = { ...accounts, [src]: name }; local.set("cwa3:accounts", accounts);
+async function connect(change) {
+  accounts = { ...accounts, ...change }; local.set("cwa3:accounts", accounts);
   // 還沒有任何資料時，打錯名稱重打不會留下錯的代號
+  const name = Object.values(change).find(Boolean);
   if (name && (!user || (!stored && !Object.keys(progress().cards).length))) { user = name; local.set("cwa:user", user); }
   if (user) await load(user);
   queue = null; drill = null; G = null; fresh = null; say(""); render();
@@ -582,14 +583,19 @@ function installCard(always) {
 function settings() {
   const o = (k, list) => list.map(([v, t]) => `<option value="${v}"${v == opts[k] ? " selected" : ""}>${t}</option>`).join("");
   return `<div class="page"><h1>設定</h1>
-    <div class="card"><h2>帳號</h2>
-      <div class="acct"><div><b>chess.com</b><p class="mute">${accounts.chess ? "只讀公開對局。" : "chess.com 沒有開放登入，輸入名稱就能抓公開對局。"}</p></div>${accounts.chess ? `<div><b>${esc(accounts.chess)}</b> <button data-act="disconnect" data-src="chess">中斷</button></div>` : `<form data-form="chess"><input name="user" aria-label="chess.com 名稱" placeholder="名稱" autocomplete="off" autocapitalize="off" spellcheck="false" required><button class="primary">連接</button></form>`}</div>
-      <div class="acct"><div><b>lichess</b><p class="mute">${accounts.lichess ? "只讀公開對局。" : "登入只用來確認你的名稱，不會保留權限。"}</p></div>${accounts.lichess ? `<div><b>${esc(accounts.lichess)}</b> <button data-act="disconnect" data-src="lichess">中斷</button></div>` : `<div><button class="lichess" data-act="login">用 lichess 登入</button></div>`}</div>
-      ${accounts.lichess ? "" : `<details><summary>不登入，直接輸入 lichess 名稱</summary><form data-form="lichess" class="row"><input name="user" aria-label="lichess 名稱" placeholder="名稱" autocomplete="off" autocapitalize="off" spellcheck="false" required><button>連接</button></form></details>`}</div>
-    <div class="card"><h2>同步對局</h2>
+    <div class="card"><h2>連結的帳號</h2>
+      <form data-form="accounts" class="stack"><label>Lichess 名稱<input name="lichess" value="${esc(accounts.lichess)}" placeholder="例如 drnykterstein" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label>Chess.com 名稱<input name="chess" value="${esc(accounts.chess)}" placeholder="例如 hikaru" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <p class="mute">可以只填一個。清空再儲存，就會中斷那個帳號。只讀公開對局。</p>
+        <button class="primary"${job ? " disabled" : ""}>儲存並同步</button></form>
+      <h2 style="margin-top:28px">登入方式</h2>
+      <div class="method"><div><b>Lichess</b><p class="mute">${accounts.lichess ? `已連結 ${esc(accounts.lichess)}` : "登入後自動填上名稱，不會保留權限。"}</p></div><button data-act="login"${job ? " disabled" : ""}>${accounts.lichess ? "重新登入" : "連接"}</button></div>
+      <p class="mute" style="margin:10px 0 0">Chess.com 沒有開放給個人網站的登入，填名稱就可以。</p></div>
+    <div class="card"><h2>同步偏好</h2>
+      <p class="mute">打開網站、切回這個分頁，或按「同步對局」時，會抓新的對局。下面決定抓哪些。</p>
       <div class="fields"><label>每個帳號抓最近<select data-change="count">${o("count", [10, 30, 50, 100, 200].map(n => [n, n + " 盤"]))}</select></label>
       <label>時制<select data-change="tclass">${o("tclass", [["", "全部，子彈除外"], ["rapid", "快棋"], ["blitz", "超快棋"], ["bullet", "子彈"], ["daily", "通訊"]])}</select></label>
       <label>精細度<select data-change="depth">${o("depth", [[10, "快"], [12, "標準"], [14, "仔細，較慢"]])}</select></label></div>
+      <label><input type="checkbox" data-change="rated"${opts.rated ? " checked" : ""}>只抓計分對局</label>
       <div class="row"><button class="primary" data-act="sync"${job || !sources().length ? " disabled" : ""}>立即同步</button><button data-act="stop"${job ? "" : " disabled"}>停止</button></div>${syncLine()}
       <details><summary>改用 PGN 檔的內容</summary><form data-form="pgn"><label>你在棋譜裡的名稱<input name="user" value="${esc(accounts.chess || accounts.lichess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><label style="margin-top:10px">棋譜<textarea name="pgn" rows="5" required></textarea></label><div class="row"><button${job ? " disabled" : ""}>分析棋譜</button></div></form></details></div>
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>走子音效</label><p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
@@ -658,7 +664,6 @@ const act = {
   undo: () => { while (P.moves.length && P.moves.pop().color !== P.me); P.msg = ""; evalPlay(); },
   restart: () => { P.moves = []; P.msg = ""; evalPlay(); },
   login: () => startLogin().catch(() => say("這個瀏覽器無法登入 lichess，改到設定輸入名稱。", true)),
-  disconnect: b => { if (!job) connect(b.dataset.src, ""); },
   export: async () => { const text = JSON.stringify({ app: "cwa", v: 3, user, accounts, games, progress: progress(), extra: extras() }), name = `chess-backup-${user}.json`, file = new File([text], name, { type: "application/json" });
     if (mobile && navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click(); },
@@ -671,10 +676,12 @@ document.addEventListener("click", e => {
   if (a) { e.preventDefault(); const p = a.hash.slice(1); if (p === "drill" && (filter || setName) && page !== "drill") startDrill(); else go(p); }
 });
 document.addEventListener("submit", e => {
-  e.preventDefault(); const f = e.target, kind = f.dataset.form, name = f.user.value.trim();
-  if (job || !name) return;
+  e.preventDefault(); const f = e.target, kind = f.dataset.form;
+  if (job) return;
+  if (kind === "accounts") return connect({ chess: f.chess.value.trim(), lichess: f.lichess.value.trim() }).then(() => sync());
+  const name = f.user.value.trim(); if (!name) return;
   if (kind === "pgn") return sync({ name, pgn: f.pgn.value });
-  connect(kind, name).then(() => sync());
+  connect({ [kind]: name }).then(() => sync());
 });
 document.addEventListener("change", e => {
   const k = e.target.dataset.change, v = e.target.value;
@@ -682,7 +689,7 @@ document.addEventListener("change", e => {
   else if (k === "scope-n") { scope.n = +v; render(); }
   else if (k === "scope-src") { scope.src = v; render(); }
   else if (k === "scope-tc") { scope.tc = v; render(); }
-  else if (k === "sound") { opts.sound = e.target.checked; saveOpts(); }
+  else if (k === "sound" || k === "rated") { opts[k] = e.target.checked; saveOpts(); }
   else if (k) { opts[k] = k === "tclass" ? v : +v; saveOpts(); if (k === "daily" && !drill) queue = null; }
 });
 document.addEventListener("keydown", e => {
@@ -723,7 +730,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
   if (user) await load(user);
   let login = null, loginError = "";
   try { login = await finishLogin(); } catch (err) { loginError = err.message; }
-  if (login) await connect("lichess", login);
+  if (login) await connect({ lichess: login });
   route(); say(loginError || (games.length ? `共 ${games.length} 盤` : ""), !!loginError);
   if (login) sync(); else if (!loginError && stale()) sync({ auto: true });
 })();

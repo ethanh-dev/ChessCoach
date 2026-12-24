@@ -219,7 +219,6 @@ nav a{-webkit-touch-callout:none}
 .lichess:hover:not(:disabled){background:#fff}
 .or{display:flex;align-items:center;gap:14px;color:var(--mute);margin:16px 0}
 .or::before,.or::after{content:"";flex:1;border-top:1px solid var(--rule)}
-.acct{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--rule)}
-.acct:first-of-type{border-top:0;padding-top:0}.acct p{margin:2px 0 0}
-.acct>:last-child{flex:none}.acct form,form.row{display:flex;gap:8px}.acct input{width:150px}form.row input{flex:1;min-width:0;width:auto}
-@media(max-width:720px){.acct{flex-direction:column;align-items:stretch;gap:10px}.acct>div:last-child{display:flex;justify-content:space-between;align-items:center}.acct form input{flex:1}.acct .lichess{flex:1}}
+.stack{display:grid;gap:14px}.stack p{margin:0}.stack button{justify-self:start}
+form.row input{flex:1;min-width:0;width:auto}
+.method{display:flex;justify-content:space-between;align-items:center;gap:16px;border:2px solid var(--rule);padding:12px 16px}.method p{margin:2px 0 0}.method button{flex:none}

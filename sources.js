@@ -12,21 +12,22 @@ async function get(url, site, opt) {
 
 /** 回傳最近的對局，新到舊：{ id, pgn, tclass, t, src, acct } */
 export const fetchGames = {
-  async chess(acct, { count, tclass }) {
+  async chess(acct, { count, tclass, rated }) {
     const json = async u => (await get(u, SITE.chess)).json(), out = [];
     const { archives } = await json(`https://api.chess.com/pub/player/${encodeURIComponent(acct.toLowerCase())}/games/archives`);
     for (const url of archives.reverse()) {
       out.push(...(await json(url)).games
-        .filter(g => g.rules === "chess" && g.pgn && (tclass ? g.time_class === tclass : g.time_class !== "bullet"))
+        .filter(g => g.rules === "chess" && g.pgn && (!rated || g.rated) && (tclass ? g.time_class === tclass : g.time_class !== "bullet"))
         .sort((a, b) => b.end_time - a.end_time)
         .map(g => ({ id: g.url, pgn: g.pgn, tclass: g.time_class, t: g.end_time * 1000, src: "chess", acct })));
       if (out.length >= count) break;
     }
     return out.slice(0, count);
   },
-  async lichess(acct, { count, tclass }) {
+  async lichess(acct, { count, tclass, rated }) {
     const perf = { "": "blitz,rapid,classical,correspondence", rapid: "rapid,classical", blitz: "blitz", bullet: "bullet,ultraBullet", daily: "correspondence" }[tclass];
     const q = new URLSearchParams({ max: count, perfType: perf, clocks: true, opening: true, pgnInJson: true, finished: true });
+    if (rated) q.set("rated", true);
     const text = await (await get(`https://lichess.org/api/games/user/${encodeURIComponent(acct)}?${q}`, SITE.lichess, { headers: { Accept: "application/x-ndjson" } })).text();
     return text.split("\n").filter(l => l.trim()).map(l => JSON.parse(l)).filter(g => g.variant === "standard" && g.pgn)
       .map(g => ({ id: "https://lichess.org/" + g.id, pgn: g.pgn, tclass: { correspondence: "daily", ultraBullet: "bullet" }[g.speed] || g.speed, t: g.lastMoveAt || g.createdAt, src: "lichess", acct }));
