@@ -1,0 +1,90 @@
+// 棋盤元件：點選或拖曳走子、升變、箭頭、走子動畫
+import { Chess } from "./chess.js";
+import { NAME } from "./analysis.js";
+
+export const BLUE = "rgba(40,62,140,.7)", RED = "rgba(190,55,35,.75)";
+const FILES = "abcdefgh";
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+export class Board {
+  constructor(el, { orient, onMove }) {
+    this.el = el; this.orient = orient; this.onMove = onMove;
+    el.className = "frame";
+    el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
+    [this.grid, this.svg, this.promo] = el.children;
+    this.grid.onpointerdown = e => this.down(e);
+    this.grid.onpointermove = e => this.drag(e);
+    this.grid.onpointerup = e => this.up(e);
+    this.grid.onpointercancel = () => { this.held = null; this.render(); };
+    this.promo.onclick = e => {
+      const u = e.target.dataset.u; this.promo.hidden = true;
+      if (u) this.play(this.legal(this.sel).find(m => m.to === u.slice(2, 4) && m.promotion === u[4]));
+      else { this.sel = null; this.render(); }
+    };
+  }
+  /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫) */
+  set(fen, opts = {}) {
+    this.fen = fen; this.chess = new Chess(fen); this.opts = opts; this.sel = null; this.held = null; this.promo.hidden = true;
+    this.render();
+    if (opts.from && !calm.matches) {
+      const [a, b] = [opts.from.slice(0, 2), opts.from.slice(2, 4)].map(s => this.xy(s));
+      this.piece(opts.from.slice(2, 4))?.animate([{ transform: `translate(${(a[0] - b[0]) * 100}%,${(a[1] - b[1]) * 100}%)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], { duration: 170, easing: "ease-out" });
+    }
+  }
+  xy(s) { const x = FILES.indexOf(s[0]), y = 8 - s[1]; return this.orient === "w" ? [x, y] : [7 - x, 7 - y]; }
+  piece(s) { return this.grid.querySelector(`[data-s=${s}] .pc`); }
+  legal(s) { return this.chess.moves({ square: s, verbose: true }); }
+  render() {
+    const { marks = [], arrows = [], ring } = this.opts, to = this.sel ? this.legal(this.sel).map(m => m.to) : [];
+    const check = this.chess.inCheck() ? this.chess.turn() : null;
+    let html = "";
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const fx = this.orient === "w" ? x : 7 - x, r = this.orient === "w" ? 8 - y : y + 1, s = FILES[fx] + r, p = this.chess.get(s);
+      const cls = ["sq", (fx + r) % 2 ? "d" : "l", marks.includes(s) && "last", this.sel === s && "sel", ring === s && "ring",
+        to.includes(s) && (p ? "take" : "to"), p?.type === "k" && p.color === check && "check"].filter(Boolean).join(" ");
+      html += `<div class="${cls}" data-s="${s}"${p ? ` aria-label="${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}"` : ""}>${p ? `<span class="pc pc-${p.color}${p.type}"></span>` : ""}${x ? "" : `<i class="rank">${r}</i>`}${y < 7 ? "" : `<i class="file">${FILES[fx]}</i>`}</div>`;
+    }
+    this.grid.innerHTML = html;
+    this.grid.classList.toggle("live", !!this.opts.movable);
+    this.svg.innerHTML = arrows.map(([u, color]) => {
+      const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
+      return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
+    }).join("");
+  }
+  down(e) {
+    const s = e.target.closest("[data-s]")?.dataset.s;
+    if (!s || !this.opts.movable || e.button) return;
+    e.preventDefault();
+    if (this.sel && this.go(s)) return;
+    const p = this.chess.get(s), again = this.sel === s;
+    this.sel = p?.color === this.chess.turn() ? s : null;
+    this.render();
+    if (this.sel) { this.held = { s, x: e.clientX, y: e.clientY, again }; try { this.grid.setPointerCapture(e.pointerId); } catch {} }
+  }
+  drag(e) {
+    if (!this.held) return;
+    const dx = e.clientX - this.held.x, dy = e.clientY - this.held.y;
+    if (!this.held.moved && Math.hypot(dx, dy) < 5) return;
+    this.held.moved = true;
+    const pc = this.piece(this.held.s); pc.style.transform = `translate(${dx}px,${dy}px) scale(1.1)`; pc.parentElement.classList.add("held");
+  }
+  up(e) {
+    const h = this.held; this.held = null;
+    if (!h) return;
+    if (!h.moved) { if (h.again) { this.sel = null; this.render(); } return; }
+    const b = this.grid.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / b.width * 8), y = Math.floor((e.clientY - b.top) / b.height * 8);
+    const s = x >= 0 && x < 8 && y >= 0 && y < 8 ? (this.orient === "w" ? FILES[x] + (8 - y) : FILES[7 - x] + (y + 1)) : null;
+    this.dropped = true;
+    if (!s || !this.go(s)) this.render();
+    this.dropped = false;
+  }
+  go(s) {
+    const opts = this.legal(this.sel).filter(m => m.to === s);
+    if (!opts.length) return false;
+    if (opts.length === 1) { this.play(opts[0]); return true; }
+    this.promo.innerHTML = opts.map(m => `<button type="button" data-u="${m.from}${m.to}${m.promotion}" class="pc-${m.color}${m.promotion}" aria-label="升變成${NAME[m.promotion]}"></button>`).join("");
+    this.promo.hidden = false; this.render();
+    return true;
+  }
+  play(m) { this.onMove?.(m, this.dropped); }
+}

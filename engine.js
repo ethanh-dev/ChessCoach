@@ -3,7 +3,7 @@ export class Engine {
   constructor() {
     this.w = new Worker(new URL("./sf.js", import.meta.url));
     this.w.onmessage = e => this.line(String(e.data));
-    this.w.onerror = e => { this.dead = e.message || "引擎載入失敗"; this.job?.reject(new Error(this.dead)); this.job = null; };
+    this.w.onerror = e => { e.preventDefault?.(); this.dead = e.message || "引擎載入失敗"; this.job?.reject(new Error(this.dead)); this.job = null; };
     this.queue = Promise.resolve();
     this.ready = this.run(["uci"], l => l === "uciok");
   }
