@@ -25,9 +25,9 @@
 <link rel="apple-touch-startup-image" media="(device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1320x2868.png">
 <link rel="apple-touch-startup-image" media="(device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1260x2736.png">
 <title>棋弱點</title>
-<link rel="stylesheet" href="style.css?v=10">
-<link rel="stylesheet" href="pieces.css?v=10">
-<script type="importmap">{"imports":{"./analysis.js":"./analysis.js?v=10","./store.js":"./store.js?v=10","./engine.js":"./engine.js?v=10","./board.js":"./board.js?v=10","./extra.js":"./extra.js?v=10"}}</script>
+<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="pieces.css?v=11">
+<script type="importmap">{"imports":{"./analysis.js":"./analysis.js?v=11","./store.js":"./store.js?v=11","./engine.js":"./engine.js?v=11","./board.js":"./board.js?v=11","./sources.js":"./sources.js?v=11","./extra.js":"./extra.js?v=11"}}</script>
 </head>
 <body>
 <aside>
@@ -39,11 +39,11 @@
   <a href="#games"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg>對局</a>
   <a href="#settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>設定</a>
  </nav>
- <div class="side-foot"><b class="who"></b><div class="sync-text"></div><progress class="sync-bar" max="1" hidden></progress></div>
+ <div class="side-foot" hidden><button class="sync" data-act="sync"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-3.6L3 10M3 4v6h6M4 13a8 8 0 0 0 14.6 3.6L21 14M21 20v-6h-6"/></svg><span><b>同步對局</b><span class="sync-text"></span></span></button><progress class="sync-bar" max="1" hidden></progress><div class="accts"></div></div>
 </aside>
 <header id="bar" hidden><button data-act="bar-back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><b></b><span></span></header>
 <main id="main"></main>
 <input type="file" id="file" accept=".json" hidden>
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>

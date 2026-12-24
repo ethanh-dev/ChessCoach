@@ -17,8 +17,6 @@ nav a:hover{background:var(--hover)}
 nav a.on{border-left-color:var(--gold);background:var(--hover);color:var(--gold)}
 nav svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
 .side-foot{margin:auto 12px 12px;border:2px solid var(--edge);padding:10px 12px;font-size:13px;color:var(--mute);overflow-wrap:anywhere}
-.side-foot b{color:var(--ink);font-size:14px}
-.side-foot:has(.who:empty){display:none}
 progress{width:100%;height:8px;accent-color:var(--gold);display:block;margin-top:8px}
 
 main{padding:28px;min-width:0}
@@ -204,3 +202,24 @@ nav a{-webkit-touch-callout:none}
 @media(max-height:500px) and (orientation:landscape){
  .focus .bar-main{background:var(--panel);margin:14px 0 -16px;padding:10px 0;width:100%;z-index:5}
 }
+
+/* ---------- 同步區與帳號 ---------- */
+.side-foot{padding:0}
+.sync{display:flex;width:100%;gap:12px;align-items:center;justify-content:flex-start;text-align:left;border:0;background:none;padding:10px 12px;font-size:13px;line-height:1.4}
+.sync b{display:block;font-size:14px}.sync .sync-text{color:var(--mute)}.sync .err{color:var(--bad)}
+.sync:disabled{opacity:1}
+.sync svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--gold);stroke-width:2}
+@keyframes spin{to{transform:rotate(-360deg)}}
+@media(prefers-reduced-motion:no-preference){.busy svg{animation:spin 1.4s linear infinite}}
+.side-foot progress{margin:0;height:6px}
+.accts{border-top:2px solid var(--edge);padding:8px 12px}
+.accts div{display:flex;justify-content:space-between;gap:10px}.accts b{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.accts.wide{border:0;padding:0 0 10px;display:flex;flex-wrap:wrap;gap:4px 24px;font-size:14px;color:var(--mute)}
+.lichess{background:#efe9dc;border-color:#efe9dc;color:#1b140c;font-weight:700}
+.lichess:hover:not(:disabled){background:#fff}
+.or{display:flex;align-items:center;gap:14px;color:var(--mute);margin:16px 0}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--rule)}
+.acct{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--rule)}
+.acct:first-of-type{border-top:0;padding-top:0}.acct p{margin:2px 0 0}
+.acct>:last-child{flex:none}.acct form,form.row{display:flex;gap:8px}.acct input{width:150px}form.row input{flex:1;min-width:0;width:auto}
+@media(max-width:720px){.acct{flex-direction:column;align-items:stretch;gap:10px}.acct>div:last-child{display:flex;justify-content:space-between;align-items:center}.acct form input{flex:1}.acct .lichess{flex:1}}

@@ -201,7 +201,7 @@ const spentBucket = s => SPENT[s < 5 ? 0 : s < 15 ? 1 : s < 45 ? 2 : 3];
 
 export function openingName(h) {
   const slug = (h.ECOUrl || "").replace(/\/$/, "").split("/").pop();
-  if (!slug) return h.Opening || h.ECO || "未知開局";
+  if (!slug) return (h.Opening || h.ECO || "未知開局").split(/[:,#]/)[0].replaceAll("'", "").trim().replace(/^\?$/, "未知開局");
   const words = [];
   for (const w of slug.split("-")) {
     if (/^\d|^\.\.\./.test(w)) break;
