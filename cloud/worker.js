@@ -58,9 +58,9 @@ const PROVIDERS = {
     },
   },
   lichess: {
-    url: (env, p) => "https://lichess.org/oauth?" + new URLSearchParams({ client_id: "hyx11235813-chesscoach", response_type: "code", redirect_uri: p.redirect, state: p.state, code_challenge: p.challenge, code_challenge_method: "S256" }),
+    url: (env, p) => "https://lichess.org/oauth?" + new URLSearchParams({ client_id: "ethanh-dev-chesscoach", response_type: "code", redirect_uri: p.redirect, state: p.state, code_challenge: p.challenge, code_challenge_method: "S256" }),
     async who(env, p) {
-      const r = await fetch("https://lichess.org/api/token", { method: "POST", body: new URLSearchParams({ client_id: "hyx11235813-chesscoach", code: p.code, code_verifier: p.verifier, redirect_uri: p.redirect, grant_type: "authorization_code" }) });
+      const r = await fetch("https://lichess.org/api/token", { method: "POST", body: new URLSearchParams({ client_id: "ethanh-dev-chesscoach", code: p.code, code_verifier: p.verifier, redirect_uri: p.redirect, grant_type: "authorization_code" }) });
       if (!r.ok) throw new Fail(502, "provider");
       const h = { Authorization: "Bearer " + (await r.json()).access_token }, a = await fetch("https://lichess.org/api/account", { headers: h });
       const me = a.ok ? await a.json() : {};
