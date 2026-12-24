@@ -771,7 +771,7 @@ $("#file").onchange = async e => {
   try {
     if (job) throw new Error("先停止分析再匯入");
     let d; try { d = JSON.parse(await e.target.files[0].text()); } catch { throw new Error("檔案讀不出來，選「匯出備份」下載的那個檔案。"); }
-    if (d.app !== "cwa" || typeof d.user !== "string") throw new Error("這不是棋弱點的備份檔");
+    if (d.app !== "cwa" || typeof d.user !== "string") throw new Error("這不是刻意練棋的備份檔");
     user = d.user; local.set("cwa:user", user);
     const pick = k => typeof d.accounts?.[k] === "string" ? d.accounts[k] : ""; accounts = d.accounts ? { chess: pick("chess"), lichess: pick("lichess") } : { chess: user, lichess: accounts.lichess }; local.set("cwa3:accounts", accounts); await load(user);
     if (d.v === 3) { const have = new Set(games.map(g => g.id)); for (const g of d.games) if (validGame(g) && !have.has(g.id)) { await saveGame(user, g); if (visible(g)) games.push(g); } sortGames(); }
