@@ -1,6 +1,7 @@
 // 棋盤元件：點選或拖曳走子、升變、箭頭、走子動畫
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
+import { tapLayer, moved } from "./feel.js";
 
 export const GREEN = "rgba(38,92,58,.88)", RED = "rgba(178,52,32,.85)";
 const FILES = "abcdefgh";
@@ -10,8 +11,9 @@ export class Board {
   constructor(el, { orient, onMove }) {
     this.el = el; this.orient = orient; this.onMove = onMove;
     el.className = "frame";
-    el.innerHTML = `<div class="ranks" aria-hidden="true"></div><div class="well"><div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div></div><div class="files" aria-hidden="true"></div>`;
-    [this.ranks, this.well, this.files] = el.children; [this.grid, this.svg, this.promo] = this.well.children;
+    el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
+    [this.grid, this.svg, this.promo] = el.children;
+    const tap = onMove && tapLayer(); if (tap) { this.grid.replaceWith(tap); tap.append(this.grid); }
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);
@@ -37,22 +39,34 @@ export class Board {
   render() {
     const { marks = [], arrows = [], ring, tint = {} } = this.opts, to = this.sel ? this.legal(this.sel).map(m => m.to) : [];
     const check = this.chess.inCheck() ? this.chess.turn() : null;
-    let html = "";
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-      const fx = this.orient === "w" ? x : 7 - x, r = this.orient === "w" ? 8 - y : y + 1, s = FILES[fx] + r, p = this.chess.get(s);
-      const cls = ["sq", (fx + r) % 2 ? "d" : "l", marks.includes(s) && "last", this.sel === s && "sel", ring === s && "ring", tint[s],
+    if (this.built !== this.orient) this.build();
+    for (const q of this.grid.children) {
+      const s = q.dataset.s, p = this.chess.get(s), pc = p ? `pc pc-${p.color}${p.type}` : "";
+      const cls = ["sq", q.dataset.c, marks.includes(s) && "last", this.sel === s && "sel", ring === s && "ring", tint[s],
         to.includes(s) && (p ? "take" : "to"), p?.type === "k" && p.color === check && "check"].filter(Boolean).join(" ");
-      html += `<div class="${cls}" data-s="${s}"${p ? ` aria-label="${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}"` : ""}>${p ? `<span class="pc pc-${p.color}${p.type}"></span>` : ""}</div>`;
+      if (q.className !== cls) q.className = cls;
+      let e = q.querySelector(".pc");
+      if (!p) { e?.remove(); q.removeAttribute("aria-label"); continue; }
+      if (!e) { e = document.createElement("span"); q.prepend(e); }
+      if (e.className !== pc) e.className = pc;
+      if (e.style.transform) e.style.transform = "";
+      const label = `${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}`; if (q.getAttribute("aria-label") !== label) q.setAttribute("aria-label", label);
     }
-    this.grid.innerHTML = html;
-    const w = this.orient === "w", line = a => a.map(x => `<span>${x}</span>`).join("");
-    this.ranks.innerHTML = line([0, 1, 2, 3, 4, 5, 6, 7].map(i => w ? 8 - i : i + 1)); this.files.innerHTML = line([...FILES].map((_, i) => FILES[w ? i : 7 - i]));
     this.el.classList.toggle("right", !!this.opts.right);
     this.grid.classList.toggle("live", !!(this.opts.movable || this.opts.pick));
     this.svg.innerHTML = arrows.map(([u, color]) => {
       const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
       return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
     }).join("");
+  }
+  /** 格子只在第一次和換邊時建立 */
+  build() {
+    this.built = this.orient; let html = "";
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const fx = this.orient === "w" ? x : 7 - x, r = this.orient === "w" ? 8 - y : y + 1;
+      html += `<div data-s="${FILES[fx]}${r}" data-c="${(fx + r) % 2 ? "d" : "l"}">${x ? "" : `<i class="rank" aria-hidden="true">${r}</i>`}${y < 7 ? "" : `<i class="file" aria-hidden="true">${FILES[fx]}</i>`}</div>`;
+    }
+    this.grid.innerHTML = html;
   }
   down(e) {
     const s = e.target.closest("[data-s]")?.dataset.s;
@@ -90,5 +104,5 @@ export class Board {
     this.promo.hidden = false; this.render();
     return true;
   }
-  play(m) { this.onMove?.(m, this.dropped); }
+  play(m) { moved(this.dropped); this.onMove?.(m, this.dropped); }
 }

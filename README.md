@@ -17,12 +17,12 @@
 - **練習有沒有用**：比較開始練之前和之後，同一種失誤在實戰中有沒有變少。差距太小就直說看不出來。
 - **複習失誤**：答得快又對，間隔就拉長；答錯或看了提示，很快會再考。
 - **威脅掃描**：練習一眼看出哪些子有危險。
-- **同類新題**：依照你的弱點，從 lichess 題庫挑沒看過的題目。
+- **弱點特訓**：找出你最近最常錯的類型，從 lichess 題庫挑 10 題沒看過的來練。
 - **看懂每一題**：有箭頭提示、正解的後續走法，也能從那個局面接著跟引擎下。
 
 ![弱點報告：最常見的失誤類型與改善建議](docs/report.png)
 
-![今天的訓練：複習失誤、威脅掃描、同類新題](docs/today.png)
+![今天的訓練：複習失誤、威脅掃描、弱點特訓](docs/today.png)
 
 ## 手機
 
@@ -75,6 +75,6 @@ python3 -m http.server 8000
 | 棋規 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause |
 | 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+，已改色 |
 | 標題字型 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，只收錄用到的字 | OFL 1.1，見 [fonts/OFL.txt](fonts/OFL.txt) |
-| 同類新題 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
+| 弱點特訓 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
 
 這個網站與 chess.com、lichess 沒有隸屬關係。截圖使用示範資料。
