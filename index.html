@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f6f4f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>西洋棋弱點分析</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<h1>西洋棋弱點分析</h1>
+<form id="form" class="card">
+ <label>chess.com 使用者名稱<input id="user" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+ <div class="row left">
+  <label>分析最近<select id="count"><option>10</option><option selected>30</option><option>50</option><option>100</option><option>200</option></select></label>
+  <label>時制<select id="tclass"><option value="">全部（不含子彈）</option><option value="rapid">快棋 rapid</option><option value="blitz">超快棋 blitz</option><option value="bullet">子彈 bullet</option><option value="daily">通訊 daily</option></select></label>
+  <label>精細度<select id="depth"><option value="10">快（深度 10）</option><option value="12" selected>標準（深度 12）</option><option value="14">仔細（深度 14）</option></select></label>
+ </div>
+ <details><summary>抓不到資料？改貼 PGN</summary><textarea id="pgn" rows="5" placeholder="把 chess.com 下載的 PGN 貼在這裡，有貼內容就不連網抓取"></textarea></details>
+ <div class="row left"><button id="go" class="on">分析</button><button type="button" id="stop" hidden>停止</button></div>
+ <progress id="prog" max="1" value="0" hidden></progress>
+ <div id="status" class="mute" role="status"></div>
+</form>
+<nav><button id="t-report" class="on">弱點報告</button><button id="t-quiz">複習考題</button></nav>
+<section id="report"></section>
+<section id="quiz" hidden></section>
+<div class="row left"><button id="exp">匯出備份</button><button id="imp">匯入備份</button><input type="file" id="file" accept=".json" hidden></div>
+<p class="mute">資料只存在這個瀏覽器。引擎：<a href="engine/LICENSE.txt">Stockfish.js（GPL-3.0）</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。</p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
