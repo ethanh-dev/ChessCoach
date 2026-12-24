@@ -30,6 +30,8 @@ export const CAT = {
   "m:trapped": ["錯過困子", "找對手沒有退路的子，再去攻擊它。"],
   "m:promotion": ["錯過升變", "有通路兵時，先算能不能直接衝到底。"],
   "m:combo": ["錯過連續戰術", "依序算將軍、吃子、威脅，多算一個回合。"],
+  stale: ["贏棋走成逼和", "大優時，走之前先確認對手的王還有路可走，或還有別的子能動。"],
+  open: ["開局老毛病", "這個局面你常遇到，把正解記起來就能直接用。"],
   other: ["局面判斷失誤", "沒有立即得失子，屬於位置或計畫問題，看看正解的後續想法。"],
 };
 
@@ -127,11 +129,14 @@ const isBackRank = moves => {
   return king[1] === rank && m.to[1] === rank;
 };
 
+export const isStale = fen => new Chess(fen).isStalemate();
+
 /** before / after 都是玩家視角的分數；pv 從失誤前開始，ref 從失誤後（對手）開始 */
 export function classify(played, before, after, pv, ref) {
   const tags = [], why = {};
   const add = (k, t) => { if (!tags.includes(k)) { tags.push(k); why[k] = t; } };
   const best = pv[0], reply = ref[0];
+  if (isStale(played.after)) return { cats: ["stale"], why: "這步之後對手無路可走，變成和棋。" };
   if (after.mate < 0 && !(before.mate < 0))
     add(isBackRank(ref) ? "a:backrank" : "a:mate", `對手有 ${-after.mate} 步內的將死${reply ? `，從 ${reply.san} 開始` : ""}。`);
   if (before.mate > 0 && !(after.mate > 0))

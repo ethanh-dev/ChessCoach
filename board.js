@@ -35,17 +35,17 @@ export class Board {
   piece(s) { return this.grid.querySelector(`[data-s=${s}] .pc`); }
   legal(s) { return this.chess.moves({ square: s, verbose: true }); }
   render() {
-    const { marks = [], arrows = [], ring } = this.opts, to = this.sel ? this.legal(this.sel).map(m => m.to) : [];
+    const { marks = [], arrows = [], ring, tint = {} } = this.opts, to = this.sel ? this.legal(this.sel).map(m => m.to) : [];
     const check = this.chess.inCheck() ? this.chess.turn() : null;
     let html = "";
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
       const fx = this.orient === "w" ? x : 7 - x, r = this.orient === "w" ? 8 - y : y + 1, s = FILES[fx] + r, p = this.chess.get(s);
-      const cls = ["sq", (fx + r) % 2 ? "d" : "l", marks.includes(s) && "last", this.sel === s && "sel", ring === s && "ring",
+      const cls = ["sq", (fx + r) % 2 ? "d" : "l", marks.includes(s) && "last", this.sel === s && "sel", ring === s && "ring", tint[s],
         to.includes(s) && (p ? "take" : "to"), p?.type === "k" && p.color === check && "check"].filter(Boolean).join(" ");
       html += `<div class="${cls}" data-s="${s}"${p ? ` aria-label="${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}"` : ""}>${p ? `<span class="pc pc-${p.color}${p.type}"></span>` : ""}${x ? "" : `<i class="rank">${r}</i>`}${y < 7 ? "" : `<i class="file">${FILES[fx]}</i>`}</div>`;
     }
     this.grid.innerHTML = html;
-    this.grid.classList.toggle("live", !!this.opts.movable);
+    this.grid.classList.toggle("live", !!(this.opts.movable || this.opts.pick));
     this.svg.innerHTML = arrows.map(([u, color]) => {
       const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
       return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
@@ -53,6 +53,7 @@ export class Board {
   }
   down(e) {
     const s = e.target.closest("[data-s]")?.dataset.s;
+    if (s && this.opts.pick) { e.preventDefault(); return this.opts.pick(s); }
     if (!s || !this.opts.movable || e.button) return;
     e.preventDefault();
     if (this.sel && this.go(s)) return;

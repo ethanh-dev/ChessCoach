@@ -134,3 +134,15 @@ html{scrollbar-gutter:stable}
  .side{position:sticky;top:28px;max-height:calc(100vh - 56px);overflow-y:auto;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
  .bar-main{position:sticky;bottom:-20px;background:var(--panel);margin:14px 0 -20px;padding:12px 0 20px;z-index:2}
 }
+
+.sq.pick,.sq.hit,.sq.wrong,.sq.missed{box-shadow:inset 0 0 0 5px}
+.sq.pick{box-shadow:inset 0 0 0 5px #283e8c;background-image:linear-gradient(rgba(52,78,160,.45) 0 0)}
+.sq.hit{box-shadow:inset 0 0 0 5px #3f7a2c;background-image:linear-gradient(rgba(80,150,50,.5) 0 0)}
+.sq.missed{box-shadow:inset 0 0 0 5px #b5371f;background-image:linear-gradient(rgba(214,70,40,.55) 0 0)}
+.sq.wrong{background-image:linear-gradient(rgba(20,15,10,.45) 0 0);box-shadow:inset 0 0 0 5px #3b3027}
+.step{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--rule)}
+.step:first-of-type{border-top:0}
+.step>i{width:34px;height:34px;display:grid;place-items:center;border:2px solid var(--edge);font-style:normal;font-weight:700}
+.step.done>i{background:var(--good);border-color:var(--good);color:#16200f}
+.step b{font-size:17px}.step p{margin:0}
+.step button{min-width:88px}
