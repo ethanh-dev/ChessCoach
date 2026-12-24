@@ -479,7 +479,7 @@ function report() {
     ${card("領先卻沒贏", had.length ? `<p>勝率到過 80% 的 ${had.length} 盤裡，有 <b>${blown.length}</b> 盤沒贏。</p>${blown.map(g => [g, g.mistakes.filter(m => m.wb >= .75).sort((a, b) => b.drop - a.drop)[0]]).filter(x => x[1]).slice(0, 6).map(([g, m]) => `<div class="weak"><div><b>對 ${esc(g.opp)}</b>，第 ${m.move} 手<p class="mute">${esc(g.date)}，勝率從 ${pct(m.wb)} 掉到 ${pct(m.wa)}</p></div><button data-act="convert" data-id="${esc(g.id)}" data-ply="${m.ply}">${wonBack()[m.fen] ? "✓ 再贏一次" : "把它贏下來"}</button></div>`).join("")}` : "", "從失手前一刻開始，跟引擎下到贏為止。")}
     ${card("開局老毛病", leaks.length ? `<table><tr><th>局面</th><th>你常走</th><th>次數</th><th>平均掉勝率</th></tr>${leaks.map(o => `<tr><td>第 ${o.move} 手，${o.fen.split(" ")[1] === "w" ? "執白" : "執黑"}</td><td>${esc(o.san)}</td><td>${o.n}</td><td>${pct(o.loss)}</td></tr>`).join("")}</table><div class="row"><button data-act="leaks">練這些局面</button></div>` : "", "同一個局面重複走出虧損的同一步。改掉一個，之後每盤都受益。")}
     ${card("執白和執黑", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每 100 步失誤</th></tr>${byKey(list, g => "執" + g.color).map(r => row(r)).join("")}</table>`)}
-    ${card("開局", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每 100 步失誤</th></tr>${byKey(list, g => g.color + "｜" + g.opening).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(r => row(r, true)).join("")}</table>`, "和棋算半分。盤數少的開局先別下結論。")}</div>`;
+    ${card("開局", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每 100 步失誤</th></tr>${byKey(list, g => g.color + "｜" + g.opening).filter(x => x[1].length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(r => row(r, true)).join("")}</table>`, "和棋算半分。盤數少的開局先別下結論。")}</div>`;
 }
 
 /* ---------- 對局與覆盤 ---------- */
