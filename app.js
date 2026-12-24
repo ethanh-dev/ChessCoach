@@ -153,7 +153,9 @@ const match = (m, f = filter) => {
   return k === "cat" ? m.cats.includes(v) : k === "phase" ? m.phase === v : k === "clock" ? m.clock === v : k === "spent" ? m.spent === v
     : k === "op" ? m.g.color + "｜" + m.g.opening === v : k === "game" ? m.g.id === v : true;
 };
-const share = () => { const c = {}, all = allMistakes(); for (const m of all) c[m.cats[0]] = (c[m.cats[0]] || 0) + 1 / all.length; return c; };
+/** 決定練什麼只看最近 30 盤，改掉的老毛病才會退場 */
+const RECENT = 30, recentMistakes = () => games.slice(0, RECENT).flatMap(g => g.mistakes);
+const share = () => { const c = {}, all = recentMistakes(); for (const m of all) c[m.cats[0]] = (c[m.cats[0]] || 0) + 1 / all.length; return c; };
 function plan(extra = 0) {
   const s = progress(), t = day(), pool = puzzles().filter(m => match(m)), w = share(), age = new Map(games.map((g, i) => [g.id, i / games.length]));
   const due = pool.filter(p => s.cards[p.fen]?.due <= t).sort((a, b) => s.cards[a.fen].due.localeCompare(s.cards[b.fen].due));
@@ -195,17 +197,23 @@ function today() {
 const dayState = () => { const d = local.get("cwa3:day", {}); return d.d === day() ? d : { d: day() }; };
 const markDay = k => local.set("cwa3:day", { ...dayState(), [k]: true });
 /** 同類新題的主題：最常犯、而且能靠戰術題練的類型 */
-const focusCat = () => { const top = topCats().filter(([c]) => c !== "other" && c !== "stale").slice(0, 3).map(c => c[0]); return top[new Date().getDate() % (top.length || 1)] || "m:hang"; };
+const focusCat = () => { const top = topCats(recentMistakes()).filter(([c]) => c !== "other" && c !== "stale").slice(0, 3).map(c => c[0]); return top[new Date().getDate() % (top.length || 1)] || "m:hang"; };
 
 /* ---------- 同類新題 ---------- */
+/** 解題程度：起點依對局等級分估計，之後每題依對錯微調，難度會自己跟上 */
+const puzzleRating = () => local.get("cwa3:prate", null) ?? Math.max(600, Math.min(2400, (games.find(g => g.elo)?.elo || 600) + 300));
+function ratePuzzle(rating, score) {
+  const me = puzzleRating(), expect = 1 / (1 + 10 ** ((rating - me) / 400));
+  local.set("cwa3:prate", Math.round(Math.max(400, Math.min(2800, me + 40 * (score - expect)))));
+}
 async function startFresh() {
   const el = $("#busy"); if (el) el.textContent = "正在抓題目…";
   try {
-    const seen = local.get("cwa3:seen", []), angle = angleOf(focusCat()), elo = games.find(g => g.elo)?.elo || 800;
-    const level = elo < 1100 ? "easiest" : elo < 1500 ? "easier" : "normal";
+    const seen = local.get("cwa3:seen", []), angle = angleOf(focusCat()), mine = puzzleRating();
+    const level = ["easiest", "easier", "normal", "harder", "hardest"][Math.max(0, Math.min(4, Math.round((mine - 900) / 300)))];
     let list = await similar(angle, seen, level); if (list.length < 10) list = list.concat((await similar(angle, [...seen, ...list.map(p => p.id)], level)));
     if (!list.length) throw new Error("這次沒有抓到新題目，稍後再試。");
-    list = list.sort((a, b) => a.rating - b.rating).slice(0, 10);
+    list = list.sort((a, b) => Math.abs(a.rating - mine) - Math.abs(b.rating - mine)).slice(0, 10).sort((a, b) => a.rating - b.rating);
     local.set("cwa3:seen", [...seen, ...list.map(p => p.id)].slice(-1500));
     filter = ""; setName = "同類新題"; queue = list; total = list.length; drill = null; go("drill");
   } catch (err) { if (el) { el.textContent = err.message; el.classList.add("err"); } }
@@ -341,6 +349,7 @@ function grade(ok) {
   if (d.graded) return;
   d.graded = true;
   const s = progress(), secs = (Date.now() - d.t0) / 1000;
+  if (p.ext === "lichess" && setName) ratePuzzle(p.rating, !ok ? 0 : d.hint > 1 ? .5 : 1);
   if (p.ext && !ok) { const x = extras(); x[p.fen] = { ...p, retry: undefined }; local.set(xkey(), x); }
   if (p.ext === "lichess" && ok && !extras()[p.fen]) return;
   if (ok && s.cards[p.fen]?.due > day()) return;  // 還沒到期就練，答對不延長間隔
@@ -403,7 +412,7 @@ const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = 
 const nextQ = () => { drill = null; render(); };
 
 /* ---------- 弱點報告 ---------- */
-let scope = { n: 0, tc: "" };
+let scope = { n: 30, tc: "" };
 const rateRows = (list, keys, f, base) => {
   const rows = keys.map(k => { const n = list.reduce((s, g) => s + (g.stats[base][k] || 0), 0), bad = list.reduce((s, g) => s + g.mistakes.filter(m => f(m) === k).length, 0); return [k, n, bad, n ? bad / n * 100 : 0]; }).filter(r => r[1] >= 10);
   const max = Math.max(...rows.map(r => r[3]), .01);
@@ -433,7 +442,7 @@ function report() {
   const card = (h, b, n = "") => b ? `<div class="card"><h2>${h}</h2>${b}${n && `<p class="mute" style="margin:10px 0 0">${n}</p>`}</div>` : "";
   const clock = rateRows(list, CLOCKS, m => m.clock, "clock"), spent = rateRows(list, SPENT, m => m.spent, "spent");
   return `<div class="page"><h1>你的弱點</h1>
-    <div class="fields"><label>範圍<select data-change="scope-n">${sel(0, scope.n, `全部 ${games.length} 盤`)}${[10, 30, 50, 100].filter(n => n < games.length).map(n => sel(n, scope.n, `最近 ${n} 盤`)).join("")}</select></label>
+    <div class="fields"><label>範圍<select data-change="scope-n">${sel(0, scope.n < games.length ? scope.n : 0, `全部 ${games.length} 盤`)}${[10, 30, 50, 100].filter(n => n < games.length).map(n => sel(n, scope.n, `最近 ${n} 盤`)).join("")}</select></label>
     ${tcs.length > 1 ? `<label>時制<select data-change="scope-tc">${sel("", scope.tc, "全部")}${tcs.map(t => sel(t, scope.tc, TC[t] || t)).join("")}</select></label>` : ""}</div>
     ${list.length < 20 ? `<p class="mute">目前只有 ${list.length} 盤，結論先當參考，20 盤以上比較可靠。</p>` : ""}
     ${safety >= .35 ? `<div class="card hero"><h1>${pct(safety)} 的失誤和「子的安全」有關</h1><p>送子、沒顧到被攻擊的子、漏吃，加起來 ${safeN} 次。先改這件事，效果會比背開局或練殘局大。</p><button class="primary" data-act="scan">做威脅掃描</button></div>` : ""}
