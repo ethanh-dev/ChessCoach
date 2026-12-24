@@ -52,6 +52,10 @@ async function load(name) {
   for (const g of games) for (const m of g.mistakes) if (m.cats[0] !== "stale" && !m.ref.length && isStale(replay(m.fen, [m.played])[0].after)) { m.cats = ["stale"]; m.why = "這步之後對手無路可走，變成和棋。"; }
   sortGames();
 }
+// 手指還按著時先不重畫，免得按鈕換掉而沒反應
+let pressing = false;
+addEventListener("pointerdown", () => pressing = true, true);
+for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => setTimeout(() => pressing = false), true);
 let job = null, note = "", noteBad = false, fresh = null;
 function say(text, bad = false) {
   note = text; noteBad = bad;
@@ -107,7 +111,7 @@ async function sync({ name = "", pgn = "", auto = false } = {}) {
     me.total = todo.length;
     let next = 0, failed = 0, fatal = null; const added = [];
     if (todo.length) lock = await navigator.wakeLock?.request("screen").catch(() => null);
-    const refresh = () => { if (page === "today" || (first && page === "report")) render(); };
+    const refresh = () => { if (pressing) return void setTimeout(refresh, 250); if (page === "today" || (first && page === "report")) render(); };
     say(todo.length ? `分析中 0/${todo.length}` : "已是最新"); refresh();
     const work = async () => {
       let engine;
@@ -204,6 +208,7 @@ ${cloudOn ? (cloud.token ? `<p>已登入雲端，填上你的帳號就能開始�
     <div class="row"><button class="primary big"${job ? " disabled" : ""}>${job ? "分析中" : "分析我的對局"}</button>${job ? `<button type="button" data-act="stop">停止</button>` : ""}</div></form>
     ${syncLine()}${job ? `<p class="mute">第一次要幾分鐘，這個畫面要開著。有結果就會先顯示。</p>` : ""}</div>${job ? "" : installCard()}</div>`;
   const s = progress(), keep = filter; filter = "";
+  if (job && !drill && !keep && !setName) queue = null;  // 分析中題庫一直在增加，重新排
   if (!queue && !keep && !setName) { queue = plan(); total = queue.length; }
   const list = queue?.length && !keep && !setName ? queue : plan(), n = list.length; filter = keep;
   const pool = puzzles(), known = pool.filter(p => levelOf(s.cards[p.fen]) >= 4).length, t = dayState(), focus = focusCat();
