@@ -1,7 +1,7 @@
 // Stockfish.js 的 Web Worker 包裝
 export class Engine {
   constructor() {
-    this.w = new Worker(new URL("./engine/sf.js", import.meta.url));
+    this.w = new Worker(new URL("./sf.js", import.meta.url));
     this.w.onmessage = e => this.line(String(e.data));
     this.w.onerror = e => { this.dead = e.message || "引擎載入失敗"; this.job?.reject(new Error(this.dead)); this.job = null; };
     this.queue = Promise.resolve();
