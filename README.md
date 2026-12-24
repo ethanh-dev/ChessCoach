@@ -2,7 +2,7 @@
 
 **把你下錯的棋，變成每天的練習。**
 
-[打開網站](https://hyx11235813.github.io/ChessCoach/)：填上 chess.com 或 lichess 的名稱就能開始。免費，不用安裝。
+[打開網站](https://ethanh-dev.github.io/ChessCoach/)：填上 chess.com 或 lichess 的名稱就能開始。免費，不用安裝。
 
 ![複習一題自己的失誤：顯示正解、當時的走法和勝率變化](docs/drill.png)
 
@@ -44,7 +44,7 @@
 網站是純靜態檔案，不需要編譯：
 
 ```sh
-git clone https://github.com/hyx11235813/ChessCoach.git
+git clone https://github.com/ethanh-dev/ChessCoach.git
 cd ChessCoach
 python3 -m http.server 8000
 ```

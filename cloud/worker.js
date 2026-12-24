@@ -10,7 +10,7 @@
  * 登入流程：網站產生一組隨機 verifier，只把它的雜湊帶過來。登入完成後給網站一次性代碼，
  * 必須同時拿出 verifier 才能換到登入憑證，所以代碼被看到也沒有用。
  */
-const APP = "https://hyx11235813.github.io/ChessCoach/";
+const APP = "https://ethanh-dev.github.io/ChessCoach/";
 const DAY = 864e5, SESSION_DAYS = 180, MAX_DOCS = 5000, MAX_BODY = 1_500_000;
 
 const enc = new TextEncoder();
