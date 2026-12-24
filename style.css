@@ -127,3 +127,10 @@ th{color:var(--mute);font-weight:400}
  .weak{align-items:flex-start;flex-direction:column;gap:8px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* 右側內容變長時棋盤不動：預留捲軸寬度，資訊欄自己捲動 */
+html{scrollbar-gutter:stable}
+@media(min-width:1021px){
+ .side{position:sticky;top:28px;max-height:calc(100vh - 56px);overflow-y:auto;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+ .bar-main{position:sticky;bottom:-20px;background:var(--panel);margin:14px 0 -20px;padding:12px 0 20px;z-index:2}
+}
