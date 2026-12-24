@@ -4,12 +4,13 @@ import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES
 import { loadGames, saveGame, local } from "./store.js";
 import { SITE, fetchGames, startLogin, finishLogin } from "./sources.js";
 import { cloudOn, cloud, cloudLogin, finishCloudLogin, cloudLogout, cloudErase, forget, syncOnce, mergeTrained, cleanTrained } from "./cloud.js";
-import { Board, BLUE, RED } from "./board.js";
+import { Board, GREEN, RED } from "./board.js";
 import { schedule, levelOf, intervalOf, scanSet, verified, openingLeaks, similar, angleOf, effect, TRAIN_N } from "./extra.js";
 
 const $ = s => document.querySelector(s), main = $("#main");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const squares = u => u ? [u.slice(0, 2), u.slice(2, 4)] : [];
+const plain = s => esc(s).replace(/([兵馬象車后王])([a-h][1-8])/g, "$2 的$1").replace(/([\u4e00-\u9fff])([a-h][1-8])/g, "$1 $2");
 const pct = x => Math.round(x * 100) + "%";
 const opts = { count: 50, tclass: "", depth: 12, daily: 15, sound: true, rated: false, ...local.get("cwa3:opts", {}) };
 const saveOpts = () => { local.set("cwa3:optsAt", Date.now()); local.set("cwa3:opts", opts); };
@@ -202,22 +203,31 @@ ${cloudOn ? (cloud.token ? `<p>已登入雲端，填上你的帳號就能開始�
     <form data-form="chess"><label>chess.com 名稱<input name="user" value="${esc(accounts.chess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     <div class="row"><button class="primary big"${job ? " disabled" : ""}>${job ? "分析中" : "分析我的對局"}</button>${job ? `<button type="button" data-act="stop">停止</button>` : ""}</div></form>
     ${syncLine()}${job ? `<p class="mute">第一次要幾分鐘，這個畫面要開著。有結果就會先顯示。</p>` : ""}</div>${job ? "" : installCard()}</div>`;
-  const s = progress(), keep = filter; filter = ""; const n = queue?.length && !keep && !setName ? queue.length : plan().length; filter = keep;
+  const s = progress(), keep = filter; filter = "";
+  if (!queue && !keep && !setName) { queue = plan(); total = queue.length; }
+  const list = queue?.length && !keep && !setName ? queue : plan(), n = list.length; filter = keep;
   const pool = puzzles(), known = pool.filter(p => levelOf(s.cards[p.fen]) >= 4).length, t = dayState(), focus = focusCat();
+  const topic = CAT[focus][0].replace(/^(錯過|漏吃)/, m => m === "錯過" ? "" : "吃");
   const steps = [
-    { done: !n, name: "複習失誤", text: n ? `${n} 題，都是你自己下錯的局面` : "今天的都複習完了", act: "drill" },
-    { done: t.scan, name: "威脅掃描", text: "10 題，練習一眼看出哪些子有危險", act: "scan" },
-    { done: t.fresh, name: "同類新題", text: `10 題沒看過的，主題是「${CAT[focus][0].replace(/^(錯過|漏吃)/, m => m === "錯過" ? "" : "吃")}」`, act: "fresh" },
-  ], at = steps.findIndex(x => !x.done);
-  return `<div class="page">
-    <div class="card hero"><h1>${at < 0 ? "今天的訓練完成了" : "今天的訓練"}</h1>
-      ${steps.map((x, i) => `<div class="step${x.done ? " done" : ""}"><i>${x.done ? "✓" : i + 1}</i><div><b>${x.name}</b><p class="mute">${x.text}</p></div><button data-act="${x.act}" class="${i === at ? "primary" : ""}"${x.act === "drill" && !n ? " disabled" : ""}>${x.done ? (x.act === "drill" ? "完成" : "再練") : "開始"}</button></div>`).join("")}
-      <p class="mute" id="busy" style="margin:14px 0 0">${at < 0 ? "去下一盤棋，新的失誤會自動排進來。" : ""}</p></div>
-    ${fresh ? `<div class="card"><h2>新對局 ${fresh.games} 盤，找到 ${fresh.mistakes} 個失誤</h2><p class="mute" style="margin:0">已經排進複習。</p></div>` : ""}
+    { done: !n, name: "複習失誤", act: "drill", pc: "p", n, title: list[0]?.ext === "lichess" ? "這一題，你答錯過" : "這一步，你走錯過", go: "從這一題開始" },
+    { done: t.scan, name: "威脅掃描", act: "scan", pc: "b", n: 10, title: "接著做威脅掃描", text: "10 題，練習一眼看出哪些子有危險。", go: "開始威脅掃描" },
+    { done: t.fresh, name: "同類新題", act: "fresh", pc: "n", n: 10, title: "最後做同類新題", text: `10 題沒看過的，主題是「${topic}」。`, go: "開始同類新題" },
+  ], at = steps.find(x => !x.done), peek = at?.act === "drill";
+  return `<div class="page wide"><div class="hero day${peek ? " peek" : ""}">
+      <header><h1>${at ? at.title : "今天的訓練完成了"}</h1><p>${peek ? `輪到${list[0].fen.split(" ")[1] === "w" ? "白" : "黑"}方。這次你會怎麼走？` : at ? at.text : "去下一盤棋，新的失誤會自動排進來。"}</p></header>
+      <ol class="rack" aria-label="今天的訓練">${steps.map(x => `<li class="step${x.done ? " done" : ""}${x === at ? " at" : ""}"><button data-act="${x.act}"${x.act === "drill" && !n ? " disabled" : ""}><span class="ic pc-w${x.pc}"></span><b>${x.name}</b><span>${x.done ? "✓ 完成" : x.n + " 題"}</span></button></li>`).join("")}</ol>
+      ${peek ? `<div class="stage" data-act="drill"><div id="peek" role="img" aria-label="第一題的局面"></div></div>` : ""}
+      <div class="go">${at ? `<button class="primary big" data-act="${at.act}">${at.go}</button>` : ""}<p class="mute" id="busy" role="status"></p></div></div>
+    <div class="cards">${fresh ? `<div class="card"><h2>新對局 ${fresh.games} 盤，找到 ${fresh.mistakes} 個失誤</h2><p class="mute" style="margin:0">已經排進複習。</p></div>` : ""}
     ${installCard()}
-    <div class="card"><h2>記住了多少</h2><p class="mute">題庫 ${pool.length} 題，已熟練 ${known} 題</p><div class="track" style="margin-bottom:0"><div style="width:${pool.length ? known / pool.length * 100 : 0}%"></div></div>${scanTrend()}</div>
     <div class="card"><h2>最近的對局</h2><div class="accts wide">${acctLine()}</div>${games.slice(0, 5).map(gameRow).join("")}
-      <div class="row"><button data-act="sync"${job ? " disabled" : ""}>抓新對局</button>${job ? `<button data-act="stop">停止</button>` : ""}</div>${syncLine()}</div></div>`;
+      <div class="row"><button data-act="sync"${job ? " disabled" : ""}>抓新對局</button>${job ? `<button data-act="stop">停止</button>` : ""}</div>${syncLine()}</div>
+    <div class="card"><h2>記住了多少</h2><p class="mute">題庫 ${pool.length} 題，已熟練 ${known} 題</p><div class="track" style="margin-bottom:0"><div style="width:${pool.length ? known / pool.length * 100 : 0}%"></div></div>${scanTrend()}</div></div></div>`;
+}
+/** 今天頁的棋盤只是預覽，點下去就開始 */
+function drawPeek() {
+  const el = $("#peek"), p = queue?.[0]; if (!el || !p) return;
+  new Board(el, { orient: p.fen.split(" ")[1] }).set(p.fen, { marks: squares(p.last) });
 }
 const dayState = () => { const d = local.get("cwa3:day", {}); return d.d === day() ? d : { d: day() }; };
 const markDay = k => local.set("cwa3:day", { ...dayState(), [k]: true });
@@ -274,13 +284,13 @@ function drawScan() {
   const tint = {}; for (const s of S.picks) tint[s] = !S.shown ? "pick" : q.squares.includes(s) ? "hit" : "wrong";
   if (S.shown) for (const s of q.squares) tint[s] ||= "missed";
   const own = q.mode === "mine";
-  board.set(q.fen, { marks: S.shown ? [] : squares(q.last), tint, arrows: S.shown ? q.squares.map(s => [q.from[s][0] + s, own ? RED : BLUE]) : [],
+  board.set(q.fen, { marks: S.shown ? [] : squares(q.last), tint, right: S.shown && S.ok, arrows: S.shown ? q.squares.map(s => [q.from[s][0] + s, own ? RED : GREEN]) : [],
     pick: S.shown ? null : s => { const p = new Chess(q.fen).get(s); if (!p || p.type === "k" || (p.color === q.me) !== own) return; S.picks = S.picks.includes(s) ? S.picks.filter(x => x !== s) : [...S.picks, s]; drawScan(); } });
   const ok = S.ok, miss = q.squares.filter(s => !S.picks.includes(s)), extra = S.picks.filter(s => !q.squares.includes(s));
   $("#panel").innerHTML = `<div class="head"><h2>威脅掃描</h2><span class="mute">${S.i + 1} / ${S.filling ? SCAN_N : S.list.length}</span></div><div class="track"><div style="width:${S.i / (S.filling ? SCAN_N : S.list.length) * 100}%"></div></div>
-    <div class="turn"><i class="${q.me}"></i>${own ? "你哪些子有危險？" : "你現在能賺到哪些子？"}</div>
+    <div class="info"><div class="turn"><i class="${q.me}"></i>${own ? "你哪些子有危險？" : "你現在能賺到哪些子？"}</div>
     ${S.shown ? "" : `<p>${own ? "點出所有「對手吃了會賺」的你的子，兵也算。" : "點出所有「你吃了會賺」的對手的子，兵也算。"}有保護、換掉不虧的不用點。</p>`}
-    ${S.shown ? `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "全對" : [miss.length && `漏了 ${miss.join("、")}`, extra.length && `${extra.join("、")} 其實沒事`].filter(Boolean).join("；")}</div><p class="mute">${q.squares.length ? "箭頭是可以吃它的子。" : "這個局面沒有。確認沒有危險，也是該養成的習慣。"}</p>` : `<p class="mute">已選 ${S.picks.length} 顆</p>`}
+    ${S.shown ? `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "全對" : [miss.length && `漏了 ${miss.join("、")}`, extra.length && `${extra.join("、")} 其實沒事`].filter(Boolean).join("；")}</div><p class="mute">${q.squares.length ? "箭頭是可以吃它的子。" : "這個局面沒有。確認沒有危險，也是該養成的習慣。"}</p>` : `<p class="mute">已選 ${S.picks.length} 顆</p>`}</div>
     <div class="row bar-main">${S.shown ? `<button class="primary" data-act="scan-next">下一題</button>` : `<button class="primary" data-act="scan-check">${S.picks.length ? "選好了" : "都沒有"}</button>`}</div>`;
   syncBar();
 }
@@ -317,11 +327,10 @@ async function startLeaks(btn) {
 }
 
 /* ---------- 練習 ---------- */
-const pips = lv => `<div class="pips">${[1, 2, 3, 4].map(i => `<i class="${lv >= i ? "full" : ""}"></i>`).join("")}<span>${["還沒記住", "剛記住", "有印象", "快熟了", "已熟練"][lv]}</span></div>`;
 function filterBox() {
   const p = puzzles(), o = (v, t) => `<option value="${esc(v)}"${v === filter ? " selected" : ""}>${esc(t)}</option>`;
   const by = (f, label, key) => { const c = new Map(); for (const m of p) for (const k of [f(m)].flat()) if (k) c.set(k, (c.get(k) || 0) + 1); return `<optgroup label="${label}">${[...c].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, n]) => o(`${key}:${k}`, `${CAT[k]?.[0] || k}（${n}）`)).join("")}</optgroup>`; };
-  return `<label style="margin-top:18px">練習範圍<select data-change="filter">${o("", "今日安排")}${filter.startsWith("game:") ? o(filter, "這一盤的失誤") : ""}${by(m => m.cats, "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && m.g.color + "｜" + m.g.opening, "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}</select></label>`;
+  return `<label class="scope"><span>練習範圍</span><select data-change="filter">${o("", "今日安排")}${filter.startsWith("game:") ? o(filter, "這一盤的失誤") : ""}${by(m => m.cats, "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && m.g.color + "｜" + m.g.opening, "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}</select></label>`;
 }
 function newDrill() {
   const p = queue?.[0];
@@ -337,7 +346,7 @@ function drillPage() {
     return `<div class="page"><div class="card hero"><h1>${setName ? setName + "完成" : filter ? "這個範圍練完了" : "失誤複習完成"}</h1><p>${left ? `還有 ${left} 題新的。` : "答得又快又對的題目會隔比較久，常錯的會更早再考。"}</p>
       <div class="row">${left ? `<button class="primary" data-act="more">再練 10 題</button>` : ""}<a class="btn ${left ? "" : "primary"}" href="#today">回今天的訓練</a></div>${setName ? "" : filterBox()}</div></div>`;
   }
-  return `<div class="split"><div class="stage"><div id="board"></div></div><div class="card side" id="panel"></div></div>`;
+  return boardPage;
 }
 function drawDrill(from) {
   const d = drill, p = d.p, you = p.fen.split(" ")[1];
@@ -346,45 +355,61 @@ function drawDrill(from) {
   board.orient = you;
   if (d.phase === "ask") {
     const next = p.line[d.step];
-    board.set(d.fen, { movable: true, marks: squares(d.last || p.last), ring: d.hint === 1 ? next.slice(0, 2) : null, arrows: d.hint > 1 ? [[next, BLUE]] : [], from });
+    board.set(d.fen, { movable: true, marks: squares(d.last || p.last), ring: d.hint === 1 ? next.slice(0, 2) : null, arrows: d.hint > 1 ? [[next, GREEN]] : [], from });
   } else if (d.phase === "wrong") board.set(d.after, { marks: squares(d.bad), arrows: d.punish[0] ? [[d.punish[0], RED]] : [], from });
   else if (d.phase === "done") showLine(false);
   else board.set(d.after || d.fen, { marks: squares(d.bad || d.last), from });
   panel();
 }
 function panel() {
-  const d = drill, p = d.p, box = levelOf(progress().cards[p.fen]), white = p.fen.split(" ")[1] === "w", el = $("#panel");
+  const d = drill, p = d.p, white = p.fen.split(" ")[1] === "w", el = $("#panel");
   if (!el) return;
   const reply = d.phase === "wrong" && d.punish[0] ? replay(d.after, [d.punish[0]])[0]?.san : "";
-  const top = `<div class="head"><h2>${setName || (filter ? "指定範圍" : "複習失誤")}</h2><span class="mute">剩 ${queue.length} 題</span></div><div class="track"><div style="width:${total ? Math.max(0, 1 - queue.length / total) * 100 : 0}%"></div></div>${pips(d.phase === "done" || d.phase === "wrong" ? (d.failed || d.gave ? 0 : box) : box)}`;
+  const top = `<div class="head"><h2>${setName || (filter ? "指定範圍" : "複習失誤")}</h2><span class="mute">剩 ${queue.length} 題</span></div><div class="track"><div style="width:${total ? Math.max(0, 1 - queue.length / total) * 100 : 0}%"></div></div>`;
   const from = p.ext === "lichess" ? `<p class="mute">lichess 題目，難度 ${p.rating}。</p>` : `<p class="mute">${p.ext ? "你常走到這個局面。最近一次" : ""}對 ${esc(p.g.opp)}，${esc(p.g.date)}，第 ${p.move} 手${p.spentSec != null ? `。當時想了 ${p.spentSec} 秒` : ""}。</p>`;
-  let body = "", bar = "";
+  let body = "", bar = "", strip = "";
   if (d.phase === "ask") {
-    body = `<div class="turn"><i class="${white ? "w" : "b"}"></i>${d.step ? "對，繼續" : `輪到你走（${white ? "白" : "黑"}）`}</div>${from}
-      <p>${d.hint > 1 ? "照箭頭走一次。看了箭頭，這題熟練度不會增加。" : d.hint ? "要動的是藍框這顆子。" : d.step ? "對手回應了，下一步呢？" : p.wb >= .75 ? "你佔優勢，找出保持優勢的一步。" : p.wb <= .4 ? "局面吃緊，找出最頑強的一步。" : "找出最好的一步。"}</p>`;
+    body = `<div class="turn"><i class="${white ? "w" : "b"}"></i>${d.step ? "對，繼續" : `輪到你走（${white ? "白" : "黑"}）`}</div>
+      <p id="say">${d.hint > 1 ? "照箭頭走一次。看了箭頭，這題熟練度不會增加。" : d.hint ? "要動的是綠框這顆子。" : d.step ? "對手回應了，下一步呢？" : p.wb >= .75 ? "你佔優勢，找出保持優勢的一步。" : p.wb <= .4 ? "局面吃緊，找出最頑強的一步。" : "找出最好的一步。"}</p>${from}`;
     bar = `<button data-act="hint"${d.hint > 1 ? " disabled" : ""}>${d.hint ? "再提示" : "提示"}</button><button data-act="give">看答案</button>`;
+    if (!d.step && !setName) strip = filterBox();
   } else if (d.phase === "judging") body = `<div class="turn">引擎判斷中…</div>${from}`;
   else if (d.phase === "wrong") {
     body = `<div class="verdict no">${esc(d.badSan)} 不夠好</div><p>${d.bad === p.played && d.step === 0 ? "這就是你當時走的。" : ""}${reply ? `紅色箭頭是對手的回應 ${esc(reply)}。` : ""}先想想為什麼，再試一次。</p>`;
-    bar = `<button class="primary" data-act="retry">再試一次</button><button data-act="give">看答案</button>`;
+    bar = `<button data-act="give">看答案</button><button class="primary" data-act="retry">再試一次</button>`;
   } else {
     const card = progress().cards[p.fen], v = d.view, sans = replay(p.fen, v.lines[v.tab].moves).map(m => m.san);
-    const no = +p.fen.split(" ")[5];
-    body = `<div class="verdict ${d.gave ? "no" : "ok"}">${d.gave ? "正解" : d.failed ? "這次找到了" : "答對了"}：${esc(d.goodSan || p.bestSan)}</div>
-      ${d.goodSan && d.goodSan !== p.bestSan ? `<p>這步也很好，引擎首選是 ${esc(p.bestSan)}。</p>` : ""}
-      ${p.played ? `<p>${p.ext ? "你常走" : "當時你走"} <b>${esc(p.playedSan)}</b>，勝率從 ${pct(p.wb)} 掉到 ${pct(p.wa)}。${esc(p.why)}</p>` : ""}
-      <div class="tags">${p.cats.map(c => `<span>${CAT[c][0]}</span>`).join("")}</div>
+    // 勝率列同時是切換鈕：點哪一列，棋盤和下面的走法就換成那一種
+    const win = [p.played ? p.wb : null, p.played ? p.wa : null], san = [p.bestSan, p.playedSan];
+    const lines = v.lines.length < 2 ? "" : `<div class="lines">${v.lines.map((l, i) => { const k = l.name === "正解" ? 0 : l.name === "你剛才走的" ? 2 : 1, w = win[k];
+      return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", p.ext ? "常走" : "當時", "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${w * 100}%"></i></i><span class="num">${pct(w)}</span>`}</button>`; }).join("")}</div>`;
+    const again = d.failed || d.gave ? "等一下會再考一次。" : card?.due ? `${dueText(card.due)}再考。` : "";
+    body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.failed ? "這次找到了" : "就是這一步"}</div>
+      <p>${d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${p.played ? plain(p.why) : ""}${again}</p>
+      ${lines}
       <p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
-      <div class="tabs">${v.lines.map((l, i) => `<button data-act="tab" data-i="${i}" class="${i === v.tab ? "on" : ""}">${l.name}</button>`).join("")}</div>
-      <div class="line">${sans.map((s, i) => { const k = i + (white ? 0 : 1); return `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}">${k % 2 ? (i ? "" : no + "… ") : no + k / 2 + ". "}${esc(s)}</button>`; }).join("")}</div>
-      <div class="steps d-only"><button data-act="prev" aria-label="上一步"${v.i ? "" : " disabled"}>◀</button><button data-act="next" aria-label="下一步"${v.i < sans.length ? "" : " disabled"}>▶</button></div>
-      <p class="mute" style="margin-top:12px">${d.failed || d.gave ? "等一下會再考一次。" : card?.due ? `${dueText(card.due)}再考。` : ""}</p>
-      <div class="row" style="margin-top:0"><button class="plain" data-act="playout">從這裡跟引擎下</button>${p.g && p.ply != null ? `<button class="plain" data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">看整盤</button>` : ""}<button class="plain" data-act="off">別再考這題</button></div>`;
-    bar = `<button class="m-only" data-act="prev" aria-label="上一步"${v.i ? "" : " disabled"}>◀</button><button class="m-only" data-act="next" aria-label="下一步"${v.i < sans.length ? "" : " disabled"}>▶</button><button class="primary" data-act="nextq">下一題</button>`;
+      <div class="tags">${p.cats.map(c => `<span>${CAT[c][0]}</span>`).join("")}</div>
+      <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">看整盤</button>` : ""}<button data-act="off">別再考這題</button></div>`;
+    strip = `<div class="line" role="group" aria-label="後續走法，點一步看棋盤">${sans.map((s, i) => `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}"${v.i === i + 1 ? ` aria-current="step"` : ""}>${esc(s)}</button>`).join("")}</div>`;
+    bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}<button class="primary" data-act="nextq">下一題</button>`;
   }
-  el.innerHTML = top + body + `<div class="row bar-main">${bar}</div>` + (d.phase === "ask" && !d.step && !setName ? filterBox() : "");
+  keepScroll(el, () => { el.innerHTML = `${top}<div class="info" data-k="${d.phase}">${body}</div><div class="strip">${strip}</div><div class="row bar-main">${bar}</div>`; });
   syncBar();
 }
+const stepBtn = (k, on) => `<button class="arrow" data-act="${k}" aria-label="${k === "prev" ? "上一步" : "下一步"}"${on ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${k === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
+/** 重畫面板時保留說明和走法列的捲動位置，並把目前這一步捲進畫面 */
+function keepScroll(el, paint) {
+  const old = el.querySelector(".info"), k = old?.dataset.k, y = old?.scrollTop || 0, x = el.querySelector(".line")?.scrollLeft || 0;
+  paint();
+  const info = el.querySelector(".info"), line = el.querySelector(".line"), on = line?.querySelector(".on, [aria-current]");
+  if (info && info.dataset.k === k) info.scrollTop = y;
+  if (line) { line.scrollLeft = x; if (on) { const a = on.offsetLeft, b = a + on.offsetWidth; if (a < line.scrollLeft + 30 || b > line.scrollLeft + line.clientWidth - 30) line.scrollLeft = a - line.clientWidth / 2 + on.offsetWidth / 2; } }
+  fade(info);
+}
+/** 說明還有下文時，底部淡出提示可以往下捲 */
+const fade = e => e?.classList.toggle("fade", e.scrollHeight - e.scrollTop - e.clientHeight > 6);
+document.addEventListener("scroll", e => { if (e.target.classList?.contains("info")) fade(e.target); }, true);
+addEventListener("resize", () => fade($(".info")));
 const dueText = due => { const n = Math.round((new Date(due) - new Date(day())) / 864e5); return n <= 0 ? "今天" : n === 1 ? "明天" : `${n} 天後`; };
 
 function grade(ok) {
@@ -426,7 +451,7 @@ async function tryMove(m, dropped) {
     } catch (err) {
       if (drill !== d) return;
       d.phase = "ask"; d.bad = d.after = null; drawDrill();
-      $("#panel p:nth-of-type(2)").textContent = "引擎沒有回應，請再走一次。"; return;
+      $("#say").textContent = "引擎沒有回應，請再走一次。"; return;
     }
     if (drill !== d) return;
   }
@@ -449,7 +474,7 @@ function finish(found) {
 }
 function showLine(animate = true) {
   const d = drill, v = d.view, moves = replay(d.p.fen, v.lines[v.tab].moves), m = moves[v.i - 1], nx = moves[v.i];
-  board.set(m ? m.after : d.p.fen, { marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : BLUE]] : [], from: animate && m ? uci(m) : undefined });
+  board.set(m ? m.after : d.p.fen, { right: !d.gave && !(d.p.played && v.tab === 1), marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : GREEN]] : [], from: animate && m ? uci(m) : undefined });
 }
 const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
 const nextQ = () => { drill = null; render(); };
@@ -472,7 +497,7 @@ function effectCard() {
   const label = e => ({ better: "變少了", worse: "變多了", same: "還看不出差別", wait: e.need ? `再下 ${e.need} 盤` : "之前的對局太少" })[e.state];
   const tip = c => SAFETY.includes(c) ? "換個練法：多做威脅掃描，下棋時每一步都先掃一遍。" : "換個練法：做同類新題，別只複習舊題。";
   const rate = s => s.rate.toFixed(1);
-  return `<div class="card"><h2>練習有沒有用</h2>${list.length ? `<p class="mute">比較開始練之前和之後，實戰每 100 步犯幾次。</p>${list.map(([c, e]) => `<div class="eff"><b>${CAT[c][0]}</b><span class="${e.state === "better" ? "ok" : e.state === "worse" ? "no" : "mute"}">${label(e)}</span><p class="mute">${e.state === "wait" ? (e.need ? `開始練之後下了 ${e.a.games} 盤，滿 20 盤才比較。` : "開始練之前至少要有 10 盤，才有得比。") : `之前 ${rate(e.b)} 次（${e.b.games} 盤），之後 ${rate(e.a)} 次（${e.a.games} 盤）。${e.state === "worse" ? tip(c) : ""}`}</p></div>`).join("")}` : `<p style="margin:0">同一類練滿 ${TRAIN_N} 題後，這裡會比較練習前後，你在實戰中少犯了多少。</p>`}</div>`;
+  return `<div class="card"><h2>練習有沒有用</h2>${list.length ? `<p class="mute">比較開始練之前和之後，實戰每 100 步犯幾次。</p>${list.map(([c, e]) => `<div class="eff ${e.state}"><b>${CAT[c][0]}</b><span class="${e.state === "better" ? "ok" : e.state === "worse" ? "no" : "mute"}">${label(e)}</span><p class="mute">${e.state === "wait" ? (e.need ? `開始練之後下了 ${e.a.games} 盤，滿 20 盤才比較。` : "開始練之前至少要有 10 盤，才有得比。") : `之前 ${rate(e.b)} 次（${e.b.games} 盤），之後 ${rate(e.a)} 次（${e.a.games} 盤）。${e.state === "worse" ? tip(c) : ""}`}</p></div>`).join("")}` : `<p style="margin:0">同一類練滿 ${TRAIN_N} 題後，這裡會比較練習前後，你在實戰中少犯了多少。</p>`}</div>`;
 }
 
 function eloCard(list) {
@@ -480,7 +505,7 @@ function eloCard(list) {
   const v = (byKey(list.filter(g => g.elo), g => (SITE[g.src || "chess"] || "PGN") + "|" + g.tclass).sort((a, b) => b[1].length - a[1].length)[0]?.[1] || []).slice().reverse();
   if (v.length < 5) return "";
   const e = v.map(g => g.elo), lo = Math.min(...e), hi = Math.max(...e), y = x => 46 - (x - lo) / Math.max(1, hi - lo) * 42, d = e.at(-1) - e[0];
-  return `<div class="card"><h2>${SITE[v[0].src || "chess"] || ""} ${TC[v[0].tclass] || ""}等級分 ${e.at(-1)}，這段期間${d ? (d > 0 ? "上升 " : "下降 ") + Math.abs(d) : "持平"}</h2><svg class="elo" viewBox="0 0 100 50" preserveAspectRatio="none" role="img" aria-label="等級分從 ${e[0]} 到 ${e.at(-1)}，最高 ${hi}，最低 ${lo}"><polyline points="${e.map((x, i) => `${i / (e.length - 1) * 100},${y(x).toFixed(1)}`).join(" ")}" fill="none" stroke="#d3a062" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><p class="mute" style="margin:8px 0 0">${esc(v[0].date)} 到 ${esc(v.at(-1).date)}，最低 ${lo}，最高 ${hi}。</p></div>`;
+  return `<div class="card"><h2>${SITE[v[0].src || "chess"] || ""} ${TC[v[0].tclass] || ""}等級分 ${e.at(-1)}，這段期間${d ? (d > 0 ? "上升 " : "下降 ") + Math.abs(d) : "持平"}</h2><svg class="elo" viewBox="0 0 100 50" preserveAspectRatio="none" role="img" aria-label="等級分從 ${e[0]} 到 ${e.at(-1)}，最高 ${hi}，最低 ${lo}"><polyline points="${e.map((x, i) => `${i / (e.length - 1) * 100},${y(x).toFixed(1)}`).join(" ")}" fill="none" stroke="#ecb65a" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><p class="mute" style="margin:8px 0 0">${esc(v[0].date)} 到 ${esc(v.at(-1).date)}，最低 ${lo}，最高 ${hi}。</p></div>`;
 }
 function report() {
   if (!games.length) return `<div class="page"><div class="card hero"><h1>還沒有資料</h1><p>分析對局後，這裡會告訴你輸在哪。</p><a class="btn primary" href="#today">去分析對局</a></div></div>`;
@@ -501,13 +526,12 @@ function report() {
   const row = ([k, v], act) => `<tr><td>${act ? `<a href="#drill" data-act="filter" data-f="op:${esc(k)}">${esc(k)}</a>` : esc(k)}</td><td>${v.length}</td><td>${winRate(v)}</td><td>${per100(v).toFixed(1)}</td></tr>`;
   const card = (h, b, n = "") => b ? `<div class="card"><h2>${h}</h2>${b}${n && `<p class="mute" style="margin:10px 0 0">${n}</p>`}</div>` : "";
   const clock = rateRows(list, CLOCKS, m => m.clock, "clock"), spent = rateRows(list, SPENT, m => m.spent, "spent");
-  return `<div class="page"><h1>你的弱點</h1>
+  return `<div class="page"><h1>${safety >= .35 ? "你多半輸在送子" : "你的弱點"}</h1>${safety >= .35 ? `<p class="sub">${list.length} 盤裡，${pct(safety)} 的失誤和子的安全有關：送子、沒顧到被攻擊的子、漏吃，共 ${safeN} 次。先改這件事最有效。</p><button class="primary" data-act="scan">做威脅掃描</button>` : ""}
     <div class="fields"><label>範圍<select data-change="scope-n">${sel(0, scope.n < games.length ? scope.n : 0, `全部 ${games.length} 盤`)}${[10, 30, 50, 100].filter(n => n < games.length).map(n => sel(n, scope.n, `最近 ${n} 盤`)).join("")}</select></label>
     ${srcs.length > 1 ? `<label>來源<select data-change="scope-src">${sel("", scope.src, "全部")}${srcs.map(t => sel(t, scope.src, SITE[t] || "PGN")).join("")}</select></label>` : ""}
     ${tcs.length > 1 ? `<label>時制<select data-change="scope-tc">${sel("", scope.tc, "全部")}${tcs.map(t => sel(t, scope.tc, TC[t] || t)).join("")}</select></label>` : ""}</div>
     ${list.length < 20 ? `<p class="mute">目前只有 ${list.length} 盤，結論先當參考，20 盤以上比較可靠。</p>` : ""}
-    ${safety >= .35 ? `<div class="card hero"><h1>${pct(safety)} 的失誤和「子的安全」有關</h1><p>送子、沒顧到被攻擊的子、漏吃，加起來 ${safeN} 次。先改這件事，效果會比背開局或練殘局大。</p><button class="primary" data-act="scan">做威脅掃描</button></div>` : ""}
-    ${card("先改這三個", top.map(([k, n]) => `<div class="weak"><div><b>${CAT[k][0]}</b>，${n} 次<p class="mute">${CAT[k][1]}</p></div><button data-act="filter" data-f="cat:${k}">練這類</button></div>`).join("") || "<p>這個範圍沒有找到明顯的失誤。</p>")}
+    ${card("先改這三個", top.map(([k, n]) => `<div class="weak"><div><b>${CAT[k][0]}</b><div class="count"><div><div class="bar" style="width:${n / max * 100}%"></div></div><span class="num">${n} 次</span></div><p class="mute">${CAT[k][1]}</p></div><button data-act="filter" data-f="cat:${k}">練習</button></div>`).join("") || "<p>這個範圍沒有找到明顯的失誤。</p>")}
     ${effectCard()}
     ${diff == null ? "" : card(Math.abs(diff) < noise ? "失誤率沒有明顯變化" : diff < 0 ? "失誤變少了" : "最近失誤變多了", `<p style="margin:0">較近的 ${now.length} 盤，每 100 步 <b>${per100(now).toFixed(1)}</b> 個失誤；更早的 ${old.length} 盤是 <b>${per100(old).toFixed(1)}</b> 個。</p>`)}
     ${eloCard(list)}
@@ -516,7 +540,7 @@ function report() {
     ${card("每 100 步的失誤：剩餘時間", clock)}
     ${card("所有失誤類型", cats.length ? `<div class="bars">${cats.map(([k, n]) => `<button data-act="filter" data-f="cat:${k}">${CAT[k][0]}</button><div><div class="bar" style="width:${n / max * 100}%"></div></div><span class="num">${n}</span>`).join("")}</div>` : "", "勝率一步掉 15% 左右以上才算失誤，並用更深的分析重算過。類型由規則判斷，偶爾會分錯。")}
     ${card("領先卻沒贏", had.length ? `<p>勝率到過 80% 的 ${had.length} 盤裡，有 <b>${blown.length}</b> 盤沒贏。</p>${blown.map(g => [g, g.mistakes.filter(m => m.wb >= .75).sort((a, b) => b.drop - a.drop)[0]]).filter(x => x[1]).slice(0, 6).map(([g, m]) => `<div class="weak"><div><b>對 ${esc(g.opp)}</b>，第 ${m.move} 手<p class="mute">${esc(g.date)}，勝率從 ${pct(m.wb)} 掉到 ${pct(m.wa)}</p></div><button data-act="convert" data-id="${esc(g.id)}" data-ply="${m.ply}">${wonBack()[m.fen] ? "✓ 再贏一次" : "把它贏下來"}</button></div>`).join("")}` : "", "從失手前一刻開始，跟引擎下到贏為止。")}
-    ${card("開局老毛病", leaks.length ? `<table><tr><th>局面</th><th>你常走</th><th>次數</th><th>平均掉勝率</th></tr>${leaks.map(o => `<tr><td>第 ${o.move} 手，${o.fen.split(" ")[1] === "w" ? "執白" : "執黑"}</td><td>${esc(o.san)}</td><td>${o.n}</td><td>${pct(o.loss)}</td></tr>`).join("")}</table><div class="row"><button data-act="leaks">練這些局面</button></div>` : "", "同一個局面重複走出虧損的同一步。改掉一個，之後每盤都受益。")}
+    ${card("開局老毛病", leaks.length ? `<table><tr><th>局面</th><th>你常走</th><th>次數</th><th>平均掉勝率</th></tr>${leaks.map(o => `<tr><td>第 ${o.move} 手，${o.fen.split(" ")[1] === "w" ? "執白" : "執黑"}</td><td>${esc(o.san)}</td><td>${o.n}</td><td>${pct(o.loss)}</td></tr>`).join("")}</table><div class="row"><button data-act="leaks">練習</button></div>` : "", "同一個局面重複走出虧損的同一步。改掉一個，之後每盤都受益。")}
     ${card("執白和執黑", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每 100 步失誤</th></tr>${byKey(list, g => "執" + g.color).map(r => row(r)).join("")}</table>`)}
     ${card("開局", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每 100 步失誤</th></tr>${byKey(list, g => g.color + "｜" + g.opening).filter(x => x[1].length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(r => row(r, true)).join("")}</table>`, "和棋算半分。盤數少的開局先別下結論。")}</div>`;
 }
@@ -526,30 +550,31 @@ let G = null;
 function gamesPage() {
   if (!G) return games.length ? `<div class="page"><h1>對局</h1><div class="card">${games.map(gameRow).join("")}</div></div>`
     : `<div class="page"><div class="card hero"><h1>還沒有對局</h1><a class="btn primary" href="#today">去分析對局</a></div></div>`;
-  return `<div class="split"><div class="stage"><div id="board"></div></div><div class="card side" id="panel"></div></div>`;
+  return boardPage;
 }
 function openGame(id, ply) {
   const g = games.find(x => x.id === id); if (!g) return;
-  G = { g, moves: replay(g.start, g.uci), i: ply ?? g.mistakes[0]?.ply ?? 0 }; go("games", true);
+  G = { g, moves: replay(g.start, g.uci), i: ply ?? g.mistakes[0]?.ply ?? 0 }; history.pushState({ game: 1 }, "", "#games"); go("games", true);
 }
 function drawGame(prev) {
   const { g, moves, i } = G, m = moves[i - 1], bad = g.mistakes.find(x => x.ply === i), was = g.mistakes.find(x => x.ply === i - 1);
   if (!board) board = new Board($("#board"), { orient: g.me });
   board.set(m ? m.after : g.start, { marks: m ? [m.from, m.to] : [], from: m && prev === i - 1 ? uci(m) : undefined,
-    arrows: bad ? [[bad.played, RED], [bad.best, BLUE]] : was?.ref[0] ? [[was.ref[0], RED]] : [] });
+    arrows: bad ? [[bad.played, RED], [bad.best, GREEN]] : was?.ref[0] ? [[was.ref[0], RED]] : [] });
   const n = g.wp.length - 1, pts = g.wp.map((w, k) => `${(k / n * 100).toFixed(2)},${(40 - w * 40).toFixed(1)}`).join(" "), x = i / n * 100;
   const x0 = moves[0].color === "w" ? 0 : 1, num = +g.start.split(" ")[5];
   let list = x0 ? `<span>${num}</span><span>…</span>` : "";
   moves.forEach((mv, k) => { if ((k + x0) % 2 === 0) list += `<span>${num + (k + x0) / 2}</span>`; list += `<button data-act="seek" data-i="${k + 1}" class="${[g.mistakes.some(z => z.ply === k) && "bad", i === k + 1 && "on"].filter(Boolean).join(" ")}">${esc(mv.san)}</button>`; });
-  $("#panel").innerHTML = `<div class="head"><h2>${g.result}　對 ${esc(g.opp)}</h2><button class="plain" data-act="back">返回</button></div>
+  keepScroll($("#panel"), () => { $("#panel").innerHTML = `<div class="head"><h2>${g.result}　對 ${esc(g.opp)}</h2><button class="plain" data-act="back">返回</button></div>
+    <div class="info" data-k="game">${bad ? `<p class="lead"><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${plain(bad.why)}</p>` : ""}
+    <svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" data-act="graph" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#ecd2a6"/><path d="M0 20H100" stroke="#8a5a3c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#c9503a" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}<path d="M${x} 0V40" stroke="#2f8f5a" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
+    <p class="mute">你的勝率 ${pct(g.wp[i])}。紅線是失誤，綠線是現在。</p>
     <p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}${/^https:\/\//.test(g.url) ? `　<a href="${esc(g.url)}" target="_blank" rel="noopener">在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</a>` : ""}</p>
-    <svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" data-act="graph" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#e3caa1"/><path d="M0 20H100" stroke="#6d5f4c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#c9503a" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}<path d="M${x} 0V40" stroke="#4a6be0" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>
-    <p class="mute" style="margin-top:6px">你的勝率 ${pct(g.wp[i])}。紅線是失誤。</p>
-    ${bad ? `<p class="lead"><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${esc(bad.why)}</p>` : ""}
-    <div class="moves">${list}</div>
-    <div class="row"><button data-act="jump"${g.mistakes.length ? "" : " disabled"}>下一個失誤</button><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button class="primary" data-act="filter" data-f="game:${esc(g.id)}">練這盤的失誤</button>` : ""}</div>
-    <div class="steps bar-main"><button data-act="prev" aria-label="上一步"${i ? "" : " disabled"}>◀</button>${g.mistakes.length ? `<button class="m-only wide" data-act="jump">下一個失誤</button>` : ""}<button data-act="next" aria-label="下一步"${i < moves.length ? "" : " disabled"}>▶</button></div>`;
-  const on = $(".moves .on"); if (on) on.parentElement.scrollTop = on.offsetTop - on.parentElement.offsetTop - 100;
+    <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">練習這盤的失誤</button>` : ""}</div></div>
+    <div class="strip"><div class="moves line">${list}</div></div>
+    <div class="row bar-main">${stepBtn("prev", i > 0)}${stepBtn("next", i < moves.length)}<button class="primary" data-act="jump"${g.mistakes.length ? "" : " disabled"}>下一個失誤</button></div>`; });
+  const on = $(".moves .on"), box = on?.parentElement; if (on) box.scrollTop = on.offsetTop - box.clientHeight / 2;
+  syncBar();
 }
 const seek = i => { const p = G.i; G.i = Math.max(0, Math.min(G.moves.length, i)); drawGame(p); };
 
@@ -564,10 +589,12 @@ function drawPlay(from) {
   if (!board) board = new Board($("#board"), { orient: P.me, onMove: playMove });
   board.set(c.fen(), { movable: mine && !over && !P.busy, marks: last ? [last.from, last.to] : [], from });
   $("#panel").innerHTML = `<div class="head"><h2>${P.goal ? "把它贏下來" : "從這裡跟引擎下"}</h2><button class="plain" data-act="endplay">結束</button></div>
-    <div class="turn">${over ? (c.isCheckmate() ? (mine ? "被將死了" : "你贏了") : c.isStalemate() ? "逼和，優勢沒了" : "和棋") : mine && !P.busy ? "輪到你走" : "引擎思考中…"}</div>
+    <div class="info" data-k="play"><div class="turn">${over ? (c.isCheckmate() ? (mine ? "被將死了" : "你贏了") : c.isStalemate() ? "逼和，優勢沒了" : "和棋") : mine && !P.busy ? "輪到你走" : "引擎思考中…"}</div>
     ${P.wp == null ? "" : `<p class="mute" style="margin:0">你的勝率 ${pct(P.wp)}</p><div class="evalbar"><div style="width:${P.wp * 100}%"></div></div>`}
-    <p>${esc(P.msg || (P.goal && !P.moves.length ? "你原本佔優勢。這次一路下到將死對手，走錯可以悔棋。" : ""))}</p><div class="line">${P.moves.map(m => `<span style="padding:2px 6px">${esc(m.san)}</span>`).join("")}</div>
-    <div class="row"><button data-act="undo"${P.moves.some(m => m.color === P.me) && !P.busy ? "" : " disabled"}>悔棋</button><button data-act="restart"${P.moves.length && !P.busy ? "" : " disabled"}>重新開始</button></div>`;
+    <p>${esc(P.msg || (P.goal && !P.moves.length ? "你原本佔優勢。這次一路下到將死對手，走錯可以悔棋。" : ""))}</p></div>
+    <div class="strip"><div class="line" aria-label="走過的棋">${P.moves.map(m => `<span>${esc(m.san)}</span>`).join("")}</div></div>
+    <div class="row bar-main"><button data-act="undo"${P.moves.some(m => m.color === P.me) && !P.busy ? "" : " disabled"}>悔棋</button><button data-act="restart"${P.moves.length && !P.busy ? "" : " disabled"}>重新開始</button></div>`;
+  const line = $("#panel .line"); if (line) line.scrollLeft = 1e5; fade($("#panel .info")); syncBar();
 }
 async function evalPlay() {
   const s = P, fen = playFen(), c = new Chess(fen);
@@ -678,11 +705,11 @@ function settings() {
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>走子音效</label><p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
     ${installCard(true)}
     <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div></div>
-    <p class="mute">引擎：<a href="LICENSE.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。同類新題：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：chess.js，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+。</p></div>`;
+    <p class="mute">引擎：<a href="LICENSE.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。同類新題：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：chess.js，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
 }
 
 /* ---------- 路由與事件 ---------- */
-const PAGES = { today, scan: scanPage, drill: drillPage, report, games: gamesPage, settings, play: () => P ? `<div class="split"><div class="stage"><div id="board"></div></div><div class="card side" id="panel"></div></div>` : today() };
+const PAGES = { today, scan: scanPage, drill: drillPage, report, games: gamesPage, settings, play: () => P ? boardPage : today() };
 /** 手機上做題、覆盤、對弈時是全螢幕：收起底部選單，改用頂欄返回 */
 function syncBar() {
   const on = !!$("#board"), h = $("#panel .head h2"), r = $("#panel .head .mute");
@@ -694,6 +721,7 @@ function render() {
   board = null; main.innerHTML = PAGES[page]();
   if (lastPage !== page) { main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter"); lastPage = page; }
   document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.hash === "#" + (page === "play" ? P?.back : page === "scan" ? "today" : page)));
+  if (page === "today") drawPeek();
   if (page === "drill" && drill) drawDrill();
   if (page === "games" && G) drawGame();
   if (page === "play" && P) drawPlay();
@@ -709,13 +737,14 @@ function badge() {
 function go(p, keep) {
   if (p === "games" && !keep) G = null;
   if (location.hash !== "#" + p) { history.pushState(null, "", "#" + p); }
+  else if (!keep && history.state?.game) history.replaceState(null, "");
   page = p; render(); scrollTo(0, 0);
 }
-const route = () => { const p = location.hash.slice(1); page = PAGES[p] && (p !== "play" || P) ? p : "today"; render(); scrollTo(0, 0); };
+const route = () => { const p = location.hash.slice(1); page = PAGES[p] && (p !== "play" || P) ? p : "today"; if (page === "games" && !history.state?.game) G = null; render(); scrollTo(0, 0); };
 addEventListener("popstate", route);
 
 const act = {
-  drill: () => { if (filter || setName) startDrill(); else go("drill"); },
+  drill: () => { if (drill?.phase === "done") drill = null; if (filter || setName) startDrill(); else go("drill"); },
   more: () => startDrill(filter, 10),
   filter: b => startDrill(b.dataset.f),
   sync: () => sync(), stop: () => { if (job) { job.stopped = true; job.engines.forEach(e => e.stop()); } },

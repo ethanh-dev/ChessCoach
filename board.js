@@ -2,7 +2,7 @@
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
 
-export const BLUE = "rgba(40,62,140,.7)", RED = "rgba(190,55,35,.75)";
+export const GREEN = "rgba(38,92,58,.88)", RED = "rgba(178,52,32,.85)";
 const FILES = "abcdefgh";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -10,8 +10,8 @@ export class Board {
   constructor(el, { orient, onMove }) {
     this.el = el; this.orient = orient; this.onMove = onMove;
     el.className = "frame";
-    el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
-    [this.grid, this.svg, this.promo] = el.children;
+    el.innerHTML = `<div class="ranks" aria-hidden="true"></div><div class="well"><div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div></div><div class="files" aria-hidden="true"></div>`;
+    [this.ranks, this.well, this.files] = el.children; [this.grid, this.svg, this.promo] = this.well.children;
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);
@@ -42,9 +42,12 @@ export class Board {
       const fx = this.orient === "w" ? x : 7 - x, r = this.orient === "w" ? 8 - y : y + 1, s = FILES[fx] + r, p = this.chess.get(s);
       const cls = ["sq", (fx + r) % 2 ? "d" : "l", marks.includes(s) && "last", this.sel === s && "sel", ring === s && "ring", tint[s],
         to.includes(s) && (p ? "take" : "to"), p?.type === "k" && p.color === check && "check"].filter(Boolean).join(" ");
-      html += `<div class="${cls}" data-s="${s}"${p ? ` aria-label="${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}"` : ""}>${p ? `<span class="pc pc-${p.color}${p.type}"></span>` : ""}${x ? "" : `<i class="rank">${r}</i>`}${y < 7 ? "" : `<i class="file">${FILES[fx]}</i>`}</div>`;
+      html += `<div class="${cls}" data-s="${s}"${p ? ` aria-label="${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}"` : ""}>${p ? `<span class="pc pc-${p.color}${p.type}"></span>` : ""}</div>`;
     }
     this.grid.innerHTML = html;
+    const w = this.orient === "w", line = a => a.map(x => `<span>${x}</span>`).join("");
+    this.ranks.innerHTML = line([0, 1, 2, 3, 4, 5, 6, 7].map(i => w ? 8 - i : i + 1)); this.files.innerHTML = line([...FILES].map((_, i) => FILES[w ? i : 7 - i]));
+    this.el.classList.toggle("right", !!this.opts.right);
     this.grid.classList.toggle("live", !!(this.opts.movable || this.opts.pick));
     this.svg.innerHTML = arrows.map(([u, color]) => {
       const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;

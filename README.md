@@ -73,7 +73,8 @@ python3 -m http.server 8000
 |---|---|---|
 | 棋局分析 | [Stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0，見 [LICENSE.txt](LICENSE.txt) |
 | 棋規 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause |
-| 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+ |
+| 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+，已改色 |
+| 標題字型 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，只收錄用到的字 | OFL 1.1，見 [fonts/OFL.txt](fonts/OFL.txt) |
 | 同類新題 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
 
 這個網站與 chess.com、lichess 沒有隸屬關係。截圖使用示範資料。
