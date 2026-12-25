@@ -1,3 +1,4 @@
+// © 2026 Ethan，保留所有權利，見 LICENSE
 import { play, wake, moveKind } from "./sound.js";
 import { feel, setFeel, canFeel } from "./feel.js";
 import { Chess } from "./chess.js";
@@ -778,7 +779,8 @@ function settings() {
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>走棋時震動</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
     ${installCard(true)}
     <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div><p class="err" id="import-note" role="status"></p></div>
-    <p class="mute">引擎：<a href="LICENSE.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。弱點特訓的題目：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：chess.js，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
+    <p class="mute"><a href="https://github.com/ethanh-dev/ChessCoach/blob/main/LICENSE" target="_blank" rel="noopener">© 2026 Ethan，保留所有權利</a>。下列開源元件依各自授權。</p>
+    <p class="mute">引擎：<a href="licenses/GPL-3.0.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。弱點特訓的題目：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：<a href="licenses/chess.js-BSD-2-Clause.txt">chess.js</a>，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
 }
 
 /* ---------- 路由與事件 ---------- */

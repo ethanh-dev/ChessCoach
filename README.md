@@ -46,20 +46,14 @@
 - 想刪除的話，可以在「設定」刪除雲端資料。
 - Google 登入目前只開放給受邀的帳號，其他人可以用 lichess 登入。
 
-## 自己架一份
+## 維護筆記
 
-網站是純靜態檔案，不需要編譯：
+作者自己維護用的紀錄，不代表授權他人架站。
 
-```sh
-git clone https://github.com/ethanh-dev/ChessCoach.git
-cd ChessCoach
-python3 -m http.server 8000
-```
-
-打開 `http://localhost:8000` 就能用。要放上網路，把檔案放到 GitHub Pages 之類的靜態空間即可。
+網站是純靜態檔案，不需要編譯。在專案資料夾執行 `python3 -m http.server 8000`，再打開 `http://localhost:8000` 就能預覽。推上 `main` 後，GitHub Pages 會自動更新。
 
 <details>
-<summary>加上雲端同步（選用）</summary>
+<summary>雲端同步的設定</summary>
 
 後端是一個 Cloudflare Worker 加 D1 資料庫。
 
@@ -73,13 +67,19 @@ python3 -m http.server 8000
 
 </details>
 
+## 授權
+
+© 2026 Ethan，保留所有權利。歡迎使用網站，但未經書面同意，請勿複製、修改、重新發布或另外架站。完整內容見 [LICENSE](LICENSE)。
+
+下列開源元件不在此限，各依原本的授權。
+
 ## 使用的開源專案
 
 | 用途 | 專案 | 授權 |
 |---|---|---|
-| 棋局分析 | [Stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0，見 [LICENSE.txt](LICENSE.txt) |
-| 棋規 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause |
-| 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+，已改色 |
+| 棋局分析 | [Stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0，見 [GPL-3.0.txt](licenses/GPL-3.0.txt) |
+| 棋規 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause，見 [授權全文](licenses/chess.js-BSD-2-Clause.txt) |
+| 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+，已改色，見 [GPL-3.0.txt](licenses/GPL-3.0.txt) |
 | 棋子落盤聲 | [Chess Pieces Move (Close)](https://freesound.org/people/JJTaynos/sounds/733927/)，JJTaynos，經 [Patzer](https://github.com/SikamikanikoBG/patzer) 剪輯 | CC0，已調音 |
 | 標題字型 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，只收錄用到的字 | OFL 1.1，見 [fonts/OFL.txt](fonts/OFL.txt) |
 | 弱點特訓 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
