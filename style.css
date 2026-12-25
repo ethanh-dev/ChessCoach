@@ -297,6 +297,7 @@ nav a{-webkit-touch-callout:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .accts{border-top:1px solid var(--rule);padding:8px 12px}
 .accts div{display:flex;justify-content:space-between;gap:10px}.accts b{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.accts .site{color:inherit;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}.accts .site:hover{color:var(--ink);text-decoration-color:currentColor}
 .accts.wide{border:0;padding:0 0 10px;display:flex;flex-wrap:wrap;gap:4px 24px;font-size:14px;color:var(--mute)}
 .lichess{background:#fbf0dc;color:#2a1b06}
 @media(hover:hover){.lichess:hover:not(:disabled){background:#fff}}

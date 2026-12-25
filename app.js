@@ -64,7 +64,9 @@ function say(text, bad = false) {
 }
 const sources = () => Object.entries(accounts).filter(([, name]) => name);
 const cloudLine = () => cloudOn ? `<div><span>雲端</span>${cloud.token ? `<b class="cloud-text">${esc(cloudText())}</b>` : `<a href="#settings">登入</a>`}</div>` : "";
-const acctLine = () => Object.keys(SITE).map(k => accounts[k] ? `<div><span>${SITE[k]}</span><b>${esc(accounts[k])}</b></div>` : `<div><span>${SITE[k]}</span><a href="#settings">連接</a></div>`).join("") + cloudLine();
+const HOME = { chess: "https://www.chess.com/", lichess: "https://lichess.org/" };
+const siteLink = k => `<a class="site" href="${HOME[k]}" target="_blank" rel="noopener">${SITE[k]}</a>`;
+const acctLine = () => Object.keys(SITE).map(k => accounts[k] ? `<div>${siteLink(k)}<b>${esc(accounts[k])}</b></div>` : `<div>${siteLink(k)}<a href="#settings">連接</a></div>`).join("") + cloudLine();
 const visible = g => { const src = g.src || "chess"; return src === "pgn" || (accounts[src] || "").toLowerCase() === (g.acct || user).toLowerCase(); };
 /** 連接或中斷一個來源。中斷後那邊的對局只是隱藏，重新連接就會回來 */
 async function connect(change) {
