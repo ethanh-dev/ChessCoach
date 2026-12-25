@@ -20,7 +20,7 @@
 - **弱點特訓**：找出你最近最常錯的類型，從 lichess 題庫挑 10 題沒看過的來練。
 - **看懂每一題**：有箭頭提示、正解的後續走法，也能從那個局面接著跟引擎下。
 - **看整盤**：左右拖動勝率圖就能翻看整盤棋，紅線標出每個失誤，按一下跳到下一個。
-- **音效**：走棋、吃子、將軍、答對答錯各有聲音，Android 手機還會震動。都可以在「設定」關掉。
+- **音效**：真的木棋盤錄音，走棋、吃子、將軍、答對答錯各有聲音，Android 手機還會震動。都可以在「設定」關掉。
 
 ![弱點報告：最常見的失誤類型與改善建議](docs/report.png)
 
@@ -80,6 +80,7 @@ python3 -m http.server 8000
 | 棋局分析 | [Stockfish.js](https://github.com/nmrugg/stockfish.js) | GPL-3.0，見 [LICENSE.txt](LICENSE.txt) |
 | 棋規 | [chess.js](https://github.com/jhlywa/chess.js) | BSD-2-Clause |
 | 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+，已改色 |
+| 棋子落盤聲 | [Chess Pieces Move (Close)](https://freesound.org/people/JJTaynos/sounds/733927/)，JJTaynos，經 [Patzer](https://github.com/SikamikanikoBG/patzer) 剪輯 | CC0，已調音 |
 | 標題字型 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，只收錄用到的字 | OFL 1.1，見 [fonts/OFL.txt](fonts/OFL.txt) |
 | 弱點特訓 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
 
