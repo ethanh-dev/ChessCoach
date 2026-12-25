@@ -406,19 +406,20 @@ function panel() {
     const win = [p.played ? p.wb : null, p.played ? p.wa : null], san = [p.bestSan, p.playedSan];
     const lines = v.lines.length < 2 ? "" : `<div class="lines">${v.lines.map((l, i) => { const k = l.name === "正解" ? 0 : l.name === "你剛才走的" ? 2 : 1, w = win[k];
       return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", p.ext ? "常走" : "當時", "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${w * 100}%"></i></i><span class="num">${pct(w)}</span>`}</button>`; }).join("")}</div>`;
-    const again = d.failed || d.gave ? "等一下會再考一次。" : card?.due ? `${dueText(card.due)}再考。` : "";
-    body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.failed ? "這次找到了" : "就是這一步"}</div>
-      <p>${d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${p.played ? plain(p.why) : ""}${again}</p>
+    const again = d.failed || d.gave ? "等一下再考" : card?.due ? `${dueText(card.due)}再考` : "";
+    body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
+      <p>${d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${p.played ? plain(p.why) : ""}</p>
       ${lines}
-      <p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
+      <div class="extra"><p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
       <div class="tags">${p.cats.map(c => `<span>${CAT[c][0]}</span>`).join("")}</div>
-      <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">看整盤</button>` : ""}<button data-act="off">別再考這題</button></div>`;
+      <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">看整盤</button>` : ""}<button data-act="off">別再考這題</button></div></div>`;
     strip = `<div class="line" role="group" aria-label="後續走法，點一步看棋盤">${sans.map((s, i) => `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}"${v.i === i + 1 ? ` aria-current="step"` : ""}>${esc(s)}</button>`).join("")}</div>`;
-    bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}<button class="primary" data-act="nextq">下一題</button>`;
+    bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}${MORE}<button class="primary" data-act="nextq">下一題</button>`;
   }
   keepScroll(el, () => { el.innerHTML = `${top}<div class="info" data-k="${d.phase}">${body}</div><div class="strip">${strip}</div><div class="row bar-main">${bar}</div>`; });
   syncBar();
 }
+const MORE = `<button class="arrow dots" data-act="more" aria-label="更多"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>`;
 const stepBtn = (k, on) => `<button class="arrow" data-act="${k}" aria-label="${k === "prev" ? "上一步" : "下一步"}"${on ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${k === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
 /** 重畫面板時保留說明和走法列的捲動位置，並把目前這一步捲進畫面 */
 function keepScroll(el, paint) {
@@ -427,12 +428,7 @@ function keepScroll(el, paint) {
   const info = el.querySelector(".info"), line = el.querySelector(".line"), on = line?.querySelector(".on, [aria-current]");
   if (info && info.dataset.k === k) info.scrollTop = y;
   if (line) { line.scrollLeft = x; if (on) { const a = on.offsetLeft, b = a + on.offsetWidth; if (a < line.scrollLeft + 30 || b > line.scrollLeft + line.clientWidth - 30) line.scrollLeft = a - line.clientWidth / 2 + on.offsetWidth / 2; } }
-  fade(info);
 }
-/** 說明還有下文時，右下角出現小箭頭 */
-const fade = e => e?.classList.toggle("fade", e.scrollHeight - e.scrollTop - e.clientHeight > 6);
-document.addEventListener("scroll", e => { if (e.target.classList?.contains("info")) fade(e.target); }, true);
-addEventListener("resize", () => fade($(".info")));
 const dueText = due => { const n = Math.round((new Date(due) - new Date(day())) / 864e5); return n <= 0 ? "今天" : n === 1 ? "明天" : `${n} 天後`; };
 
 function grade(ok) {
@@ -591,13 +587,13 @@ function drawGame(prev) {
   let list = x0 ? `<span>${num}</span><span>…</span>` : "";
   moves.forEach((mv, k) => { if ((k + x0) % 2 === 0) list += `<span>${num + (k + x0) / 2}</span>`; list += `<button data-act="seek" data-i="${k + 1}" class="${[g.mistakes.some(z => z.ply === k) && "bad", i === k + 1 && "on"].filter(Boolean).join(" ")}">${esc(mv.san)}</button>`; });
   keepScroll($("#panel"), () => { $("#panel").innerHTML = `<div class="head"><h2>${g.result}　對 ${esc(g.opp)}</h2><button class="plain" data-act="back">返回</button></div>
-    <div class="info" data-k="game">${bad ? `<p class="lead"><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${plain(bad.why)}</p>` : ""}
+    <div class="info" data-k="game">${bad ? `<p class="lead"><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${/^較好的走法是/.test(bad.why) ? "" : plain(bad.why)}</p>` : ""}
     <div class="scrub"><svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#ecd2a6"/><path d="M0 20H100" stroke="#8a5a3c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#c9503a" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg><i class="now" style="left:${x}%"></i></div>
-    <p class="mute">你的勝率 <b class="wp">${pct(g.wp[i])}</b>。拖拉上圖可以快速翻看，紅線是失誤。</p>
-    <p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}${/^https:\/\//.test(g.url) ? `　<a href="${esc(g.url)}" target="_blank" rel="noopener">在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</a>` : ""}</p>
-    <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">練習這盤的失誤</button>` : ""}</div></div>
+    <p class="mute">你的勝率 <b class="wp">${pct(g.wp[i])}</b>。紅線是失誤，左右拖可以翻看。</p>
+    <div class="extra"><p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}${/^https:\/\//.test(g.url) ? `　<a href="${esc(g.url)}" target="_blank" rel="noopener">在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</a>` : ""}</p>
+    <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">練習這盤的失誤</button>` : ""}</div></div></div>
     <div class="strip"><div class="moves line">${list}</div></div>
-    <div class="row bar-main">${stepBtn("prev", i > 0)}${stepBtn("next", i < moves.length)}<button class="primary" data-act="jump"${g.mistakes.length ? "" : " disabled"}>${g.mistakes.length ? "下一個失誤" : "這盤沒有失誤"}</button></div>`; });
+    <div class="row bar-main">${stepBtn("prev", i > 0)}${stepBtn("next", i < moves.length)}${MORE}<button class="primary" data-act="jump"${g.mistakes.length ? "" : " disabled"}>${g.mistakes.length ? "下一個失誤" : "這盤沒有失誤"}</button></div>`; });
   const on = $(".moves .on"), box = on?.parentElement; if (on) box.scrollTop = on.offsetTop - box.clientHeight / 2;
   syncBar();
 }
@@ -633,7 +629,7 @@ function drawPlay(from) {
     <p>${esc(P.msg || (P.goal && !P.moves.length ? "你原本佔優勢。這次一路下到將死對手，走錯可以悔棋。" : ""))}</p></div>
     <div class="strip"><div class="line" aria-label="走過的棋">${P.moves.map(m => `<span>${esc(m.san)}</span>`).join("")}</div></div>
     <div class="row bar-main">${over && c.isCheckmate() && !mine ? "" : `<button data-act="undo"${P.moves.some(m => m.color === P.me) ? "" : " disabled"}>悔棋</button>`}<button data-act="restart"${P.moves.length ? "" : " disabled"}>重新開始</button>${over ? `<button class="primary" data-act="endplay">完成</button>` : ""}</div>`;
-  const line = $("#panel .line"); if (line) line.scrollLeft = 1e5; fade($("#panel .info")); syncBar();
+  const line = $("#panel .line"); if (line) line.scrollLeft = 1e5; syncBar();
 }
 async function evalPlay() {
   const s = P, fen = playFen(), c = new Chess(fen), t0 = Date.now(), run = s.run = (s.run || 0) + 1;
@@ -759,7 +755,6 @@ function syncBar() {
   const on = !!$("#board"), h = $("#panel .head h2"), r = $("#panel .head .mute");
   document.body.classList.toggle("focus", on); $("#bar").hidden = !on;
   if (on) { $("#bar b").textContent = h?.textContent || ""; $("#bar span").textContent = r?.textContent || ""; }
-  fade($(".info"));
 }
 let lastPage = "";
 function render() {
@@ -799,6 +794,12 @@ const act = {
   "bar-back": () => page === "play" ? act.endplay() : page === "games" ? go("games") : go("today"),
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); render(); },
   "no-install": () => { local.set("cwa3:noinstall", day()); render(); },
+  more: () => {
+    const x = $("#panel .extra"); if (!x) return;
+    const d = document.createElement("dialog"); d.className = "sheet"; d.innerHTML = `${x.innerHTML}<button class="plain" data-close>關閉</button>`;
+    d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close], [data-act], a")) d.close(); });
+    d.addEventListener("close", () => setTimeout(() => d.remove())); document.body.append(d); d.showModal();
+  },
   hint: () => { if (drill.phase !== "ask") return; drill.hint = Math.min(2, drill.hint + 1); drawDrill(); },
   retry: () => { Object.assign(drill, { phase: "ask", bad: null, after: null }); drawDrill(); },
   give: () => { if (drill.phase !== "judging") finish(false); },

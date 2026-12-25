@@ -1,7 +1,6 @@
 // 棋盤元件：點選或拖曳走子、升變、箭頭、走子動畫
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
-import { tapLayer, moved } from "./feel.js";
 
 export const GREEN = "rgba(38,92,58,.88)", RED = "rgba(178,52,32,.85)";
 const FILES = "abcdefgh";
@@ -13,7 +12,6 @@ export class Board {
     el.className = "frame";
     el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
     [this.grid, this.svg, this.promo] = el.children;
-    const tap = onMove && tapLayer(); if (tap) { this.grid.replaceWith(tap); tap.append(this.grid); }
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);
@@ -104,5 +102,5 @@ export class Board {
     this.promo.hidden = false; this.render();
     return true;
   }
-  play(m) { moved(this.dropped); this.onMove?.(m, this.dropped); }
+  play(m) { this.onMove?.(m, this.dropped); }
 }
