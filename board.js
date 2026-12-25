@@ -2,7 +2,7 @@
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
 
-export const GREEN = "rgba(38,92,58,.88)", RED = "rgba(178,52,32,.85)";
+export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(190,58,36,.86)";
 const FILES = "abcdefgh";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 

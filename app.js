@@ -206,30 +206,38 @@ ${cloudOn ? (cloud.token ? `<p>已登入雲端，填上你的帳號就能開始�
   const s = progress(), keep = filter; filter = "";
   if (job && !drill && !keep && !setName) queue = null;  // 分析中題庫一直在增加，重新排
   if (!queue && !keep && !setName) { queue = plan(); total = queue.length; }
-  const list = queue?.length && !keep && !setName ? queue : plan(), n = list.length; filter = keep; peekP = list[0];
+  const list = queue?.length && !keep && !setName ? queue : plan(), n = list.length; filter = keep;
   const pool = puzzles(), known = pool.filter(p => levelOf(s.cards[p.fen]) >= 4).length, t = dayState(), focus = focusCat();
   const topic = topicOf(focus), part = local.get("cwa3:fresh", null), leftN = part?.day === day() && part.list.length ? part.list.length : 10;
   const steps = [
-    { done: !n, name: "複習失誤", act: "drill", pc: "p", n, title: list[0]?.ext === "lichess" ? "這一題，你答錯過" : "這一步，你走錯過", go: "從這一題開始" },
-    { done: t.scan, name: "威脅掃描", act: "scan", pc: "b", n: 10, title: "接著做威脅掃描", text: "10 題，練習一眼看出哪些子有危險。", go: "開始威脅掃描" },
-    { done: t.fresh, name: "弱點特訓", act: "fresh", pc: "n", n: leftN, title: "最後做弱點特訓", text: `10 題沒看過的新題，專練你最近最常錯的「${topic}」。`, go: "開始弱點特訓" },
-  ], at = steps.find(x => !x.done), peek = at?.act === "drill";
-  return `<div class="page wide"><div class="hero day${peek ? " peek" : ""}">
-      <header><h1>${at ? at.title : "今天的訓練完成了"}</h1><p>${peek ? `輪到${list[0].fen.split(" ")[1] === "w" ? "白" : "黑"}方。這次你會怎麼走？` : at ? at.text : "去下一盤棋，新的失誤會自動排進來。"}</p></header>
-      <ol class="rack" aria-label="今天的訓練">${steps.map(x => `<li class="step${x.done ? " done" : ""}${x === at ? " at" : ""}"><button data-act="${x.act}"${x.act === "drill" && !n ? " disabled" : ""}><span class="ic pc-w${x.pc}"></span><b>${x.name}</b><span>${x.done ? "✓ 完成" : x.n + " 題"}</span></button></li>`).join("")}</ol>
-      ${peek ? `<div class="stage" data-act="drill"><div id="peek" role="img" aria-label="第一題的局面"></div></div>` : ""}
-      <div class="go">${at ? `<button class="primary big" data-act="${at.act}">${at.go}</button>` : ""}<p class="mute" id="busy" role="status"></p></div></div>
+    { done: !n, name: "複習失誤", act: "drill", pc: "p", n, title: list[0]?.ext === "lichess" ? "這一題，你答錯過" : "這一步，你走錯過", text: n ? `輪到${list[0].fen.split(" ")[1] === "w" ? "白" : "黑"}方，複習 ${n} 題` : "", hint: "你走錯過的局面，再走一次。", go: "從這一題開始" },
+    { done: t.scan, name: "威脅掃描", act: "scan", pc: "b", n: 10, title: "接著做威脅掃描", text: "10 題，練習一眼看出哪些子有危險。", hint: "一眼看出哪些子有危險。", go: "開始掃描" },
+    { done: t.fresh, name: "弱點特訓", act: "fresh", pc: "n", n: leftN, title: "最後做弱點特訓", text: `${leftN} 題新題，專練你最近最常錯的「${topic}」。`, hint: `專練「${topic}」。`, go: "開始特訓" },
+  ], at = steps.find(x => !x.done), last = games.find(g => g.mistakes.length), first = list[0] || pool[0], pick = (f, skip) => pool.find(p => p.fen !== skip && f(p)) || pool[0];
+  // 小棋盤是示意：掃描放一個送子的局面，特訓放一個同類失誤
+  const scanP = pick(p => SAFETY.includes(p.cats?.[0]), first?.fen), show = { drill: first, scan: scanP, fresh: pick(p => p.cats?.[0] === focus && p.fen !== scanP?.fen, first?.fen), end: last && pool.find(p => p.g?.id === last.id) || pool[0] };
+  previews = [["#peek", show[at?.act || "end"]], ...steps.filter(x => x !== at).map(x => [`#mini-${x.act}`, show[x.act]])];
+  const main = show[at?.act || "end"], act = at ? `data-act="${at.act}"` : last ? `data-act="open" data-id="${esc(last.id)}"` : "";
+  return `<div class="page wide"><div class="day">
+      <section class="prime${main ? "" : " bare"}">
+        <header>${tile(at?.pc || "k")}<div><h1>${at ? at.title : "今天的訓練完成了"}</h1><p>${at ? at.text : "去下一盤棋，新的失誤會自動排進來。"}</p></div></header>
+        ${main ? `<div class="stage" ${act}><div id="peek" role="img" aria-label="${at?.act === "drill" ? "第一題的局面" : "示意局面"}"></div></div>` : ""}
+        <div class="go">${act ? `<button class="primary big" ${act}>${at ? at.go : "看最近一盤的失誤"}</button>` : ""}<p class="mute" id="busy" role="status"></p></div>
+      </section>
+      <ol class="rack" aria-label="其他訓練">${steps.filter(x => x !== at).map(x => `<li class="step${x.done ? " done" : ""}"><button data-act="${x.act}"${x.act === "drill" && !n ? " disabled" : ""}>
+        ${show[x.act] ? `<span class="mini"><span id="mini-${x.act}" aria-hidden="true"></span></span>` : ""}<span class="what">${tile(x.pc)}<span><b>${x.name}</b><span class="n">${x.done ? "✓ 完成" : x.n + " 題"}</span></span></span><span class="hint">${x.done ? (x.act === "drill" ? "今天的都複習完了。" : "想多練可以再做一次。") : x.hint}</span><span class="do">${x.done ? (x.act === "drill" ? "明天再來" : "再做一次") : x.go}</span></button></li>`).join("")}</ol>
+      <section class="card recent"><h2>最近的對局</h2><div class="accts wide">${acctLine()}</div>${games.slice(0, 5).map(gameRow).join("")}
+        <div class="row"><button data-act="sync"${job ? " disabled" : ""}>抓新對局</button>${job ? `<button data-act="stop">停止</button>` : ""}</div>${syncLine()}</section></div>
     <div class="cards">${fresh ? `<div class="card"><h2>新對局 ${fresh.games} 盤，找到 ${fresh.mistakes} 個失誤</h2><p class="mute" style="margin:0">已經排進複習。</p></div>` : ""}
     ${installCard()}
-    <div class="card"><h2>最近的對局</h2><div class="accts wide">${acctLine()}</div>${games.slice(0, 5).map(gameRow).join("")}
-      <div class="row"><button data-act="sync"${job ? " disabled" : ""}>抓新對局</button>${job ? `<button data-act="stop">停止</button>` : ""}</div>${syncLine()}</div>
     <div class="card"><h2>記住了多少</h2><p class="mute">題庫 ${pool.length} 題，已熟練 ${known} 題</p><div class="track" style="margin-bottom:0"><div style="width:${pool.length ? known / pool.length * 100 : 0}%"></div></div>${scanTrend()}</div></div></div>`;
 }
-let peekP = null;
+/** 訓練的代表色：複習紅、掃描綠、特訓藍 */
+const tile = pc => `<span class="tile t-${pc}" aria-hidden="true"><i class="pc-w${pc}"></i></span>`;
+let previews = [];
 /** 今天頁的棋盤只是預覽，點下去就開始 */
 function drawPeek() {
-  const el = $("#peek"), p = peekP; if (!el || !p) return;
-  new Board(el, { orient: p.fen.split(" ")[1] }).set(p.fen, { marks: squares(p.last) });
+  for (const [id, p] of previews) { const el = $(id); if (el && p) new Board(el, { orient: p.fen.split(" ")[1] }).set(p.fen, { marks: squares(p.last) }); }
 }
 const dayState = () => { const d = local.get("cwa3:day", {}); return d.d === day() ? d : { d: day() }; };
 const markDay = k => local.set("cwa3:day", { ...dayState(), [k]: true });
@@ -305,7 +313,7 @@ function drawScan() {
   board.set(q.fen, { marks: S.shown ? [] : squares(q.last), tint, right: S.shown && S.ok, arrows: S.shown ? q.squares.map(s => [q.from[s][0] + s, own ? RED : GREEN]) : [],
     pick: S.shown ? null : s => { const p = new Chess(q.fen).get(s); if (!p || p.type === "k" || (p.color === q.me) !== own) return; S.picks = S.picks.includes(s) ? S.picks.filter(x => x !== s) : [...S.picks, s]; drawScan(); } });
   const ok = S.ok, miss = q.squares.filter(s => !S.picks.includes(s)), extra = S.picks.filter(s => !q.squares.includes(s));
-  $("#panel").innerHTML = `<div class="head"><h2>威脅掃描</h2><span class="mute">${S.i + 1} / ${S.filling ? SCAN_N : S.list.length}</span></div><div class="track"><div style="width:${S.i / (S.filling ? SCAN_N : S.list.length) * 100}%"></div></div>
+  $("#panel").innerHTML = `<div class="head"><h2>${tile("b")}威脅掃描</h2><span class="mute">${S.i + 1} / ${S.filling ? SCAN_N : S.list.length}</span></div><div class="track"><div style="width:${S.i / (S.filling ? SCAN_N : S.list.length) * 100}%"></div></div>
     <div class="info"><div class="turn"><i class="${q.me}"></i>${own ? "你哪些子有危險？" : "你現在能賺到哪些子？"}</div>
     ${S.shown ? "" : `<p>${own ? "點出所有「對手吃了會賺」的你的子，兵也算。" : "點出所有「你吃了會賺」的對手的子，兵也算。"}有保護、換掉不虧的不用點。</p>`}
     ${S.shown ? `<div class="verdict ${ok ? "ok" : "no"}">${ok ? "全對" : [miss.length && `漏了 ${miss.join("、")}`, extra.length && `${extra.join("、")} 其實沒事`].filter(Boolean).join("；")}</div><p class="mute">${q.squares.length ? "箭頭是可以吃它的子。" : "這個局面沒有。確認沒有危險，也是該養成的習慣。"}</p>` : ""}</div>
@@ -388,7 +396,7 @@ function panel() {
   const d = drill, p = d.p, white = p.fen.split(" ")[1] === "w", el = $("#panel");
   if (!el) return;
   const reply = d.phase === "wrong" && d.punish[0] ? replay(d.after, [d.punish[0]])[0]?.san : "";
-  const top = `<div class="head"><h2>${esc(setName || (filter ? scopeName(filter) : "複習失誤"))}</h2><span class="mute">剩 ${queue.length} 題</span></div><div class="track"><div style="width:${total ? Math.max(0, 1 - queue.length / total) * 100 : 0}%"></div></div>`;
+  const top = `<div class="head"><h2>${tile(setName ? "n" : "p")}${esc(setName || (filter ? scopeName(filter) : "複習失誤"))}</h2><span class="mute">剩 ${queue.length} 題</span></div><div class="track"><div style="width:${total ? Math.max(0, 1 - queue.length / total) * 100 : 0}%"></div></div>`;
   const from = p.ext === "lichess" ? `<p class="mute">${setName && total - queue.length < 1 ? `${local.get("cwa3:fresh", {}).old ? `這 ${total} 題` : `這 ${total} 題你沒看過，`}專練你最近最常錯的「${esc(local.get("cwa3:fresh", {}).topic || CAT[p.cats[0]][0])}」。` : ""}難度 ${p.rating}，題目來自 lichess。</p>` : `<p class="mute">${p.ext ? "你常走到這個局面。最近一次" : ""}對 ${esc(p.g.opp)}，${esc(p.g.date)}，第 ${p.move} 手${p.spentSec != null ? `。當時想了 ${p.spentSec} 秒` : ""}。</p>`;
   let body = "", bar = "", strip = "";
   if (d.phase === "ask") {
@@ -527,7 +535,7 @@ function eloCard(list) {
   const v = (byKey(list.filter(g => g.elo), g => (SITE[g.src || "chess"] || "PGN") + "|" + g.tclass).sort((a, b) => b[1].length - a[1].length)[0]?.[1] || []).slice().reverse();
   if (v.length < 5) return "";
   const e = v.map(g => g.elo), lo = Math.min(...e), hi = Math.max(...e), y = x => 46 - (x - lo) / Math.max(1, hi - lo) * 42, d = e.at(-1) - e[0];
-  return `<div class="card"><h2>${SITE[v[0].src || "chess"] || ""} ${TC[v[0].tclass] || ""}等級分 ${e.at(-1)}，這段期間${d ? (d > 0 ? "上升 " : "下降 ") + Math.abs(d) : "持平"}</h2><svg class="elo" viewBox="0 0 100 50" preserveAspectRatio="none" role="img" aria-label="等級分從 ${e[0]} 到 ${e.at(-1)}，最高 ${hi}，最低 ${lo}"><polyline points="${e.map((x, i) => `${i / (e.length - 1) * 100},${y(x).toFixed(1)}`).join(" ")}" fill="none" stroke="#ecb65a" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><p class="mute" style="margin:8px 0 0">${esc(v[0].date)} 到 ${esc(v.at(-1).date)}，最低 ${lo}，最高 ${hi}。</p></div>`;
+  return `<div class="card"><h2>${SITE[v[0].src || "chess"] || ""} ${TC[v[0].tclass] || ""}等級分 ${e.at(-1)}，這段期間${d ? (d > 0 ? "上升 " : "下降 ") + Math.abs(d) : "持平"}</h2><svg class="elo" viewBox="0 0 100 50" preserveAspectRatio="none" role="img" aria-label="等級分從 ${e[0]} 到 ${e.at(-1)}，最高 ${hi}，最低 ${lo}"><polyline points="${e.map((x, i) => `${i / (e.length - 1) * 100},${y(x).toFixed(1)}`).join(" ")}" fill="none" stroke="#f5b946" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg><p class="mute" style="margin:8px 0 0">${esc(v[0].date)} 到 ${esc(v.at(-1).date)}，最低 ${lo}，最高 ${hi}。</p></div>`;
 }
 function report() {
   if (!games.length) return `<div class="page"><div class="card hero"><h1>還沒有資料</h1><p>分析對局後，這裡會告訴你輸在哪。</p><a class="btn primary" href="#today">去分析對局</a></div></div>`;
@@ -590,7 +598,7 @@ function drawGame(prev) {
   moves.forEach((mv, k) => { if ((k + x0) % 2 === 0) list += `<span>${num + (k + x0) / 2}</span>`; list += `<button data-act="seek" data-i="${k + 1}" class="${[g.mistakes.some(z => z.ply === k) && "bad", i === k + 1 && "on"].filter(Boolean).join(" ")}">${esc(mv.san)}</button>`; });
   keepScroll($("#panel"), () => { $("#panel").innerHTML = `<div class="head"><h2>${g.result}　對 ${esc(g.opp)}</h2><button class="plain" data-act="back">返回</button></div>
     <div class="info" data-k="game">${bad ? `<p class="lead"><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${/^較好的走法是/.test(bad.why) ? "" : plain(bad.why)}</p>` : ""}
-    <div class="scrub"><svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#ecd2a6"/><path d="M0 20H100" stroke="#8a5a3c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#c9503a" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg><i class="now" style="left:${x}%"></i></div>
+    <div class="scrub"><svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#f1dcb5"/><path d="M0 20H100" stroke="#8a6a4c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#d4553d" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg><i class="now" style="left:${x}%"></i></div>
     <p class="mute">你的勝率 <b class="wp">${pct(g.wp[i])}</b>。紅線是失誤，左右拖可以翻看。</p>
     <div class="extra"><p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}${/^https:\/\//.test(g.url) ? `　<a href="${esc(g.url)}" target="_blank" rel="noopener">在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</a>` : ""}</p>
     <div class="row more">${PLAY}${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">${ICON.drill}練習這盤失誤</button>` : ""}</div></div></div>
