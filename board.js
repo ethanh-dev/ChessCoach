@@ -4,6 +4,10 @@ import { NAME } from "./analysis.js";
 
 export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(190,58,36,.86)";
 const FILES = "abcdefgh";
+/** 走法評價的小圓標，畫在格子右上角 */
+const BADGE = { best: ["#2f8f5a", '<path d="M-.1 0l.07.08L.1-.09" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>'], slip: ["#c98a1b", "?!"], miss: ["#dd7430", "?"], blunder: ["#d2452f", "??"] };
+const badge = (k, x, y, r = .2) => { const [c, t] = BADGE[k]; return `<g transform="translate(${x} ${y}) scale(${r / .2})"><circle r=".2" fill="${c}" stroke="#fff" stroke-width=".025"/>${t[0] === "<" ? t : `<text y=".09" text-anchor="middle" font-size=".25" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${t}</text>`}</g>`; };
+export const badgeIcon = k => BADGE[k] ? `<svg class="mark" viewBox="-.23 -.23 .46 .46" aria-hidden="true">${badge(k, 0, 0)}</svg>` : "";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 export class Board {
@@ -22,7 +26,7 @@ export class Board {
       else { this.sel = null; this.render(); }
     };
   }
-  /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫) */
+  /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫), badge[格,評價] */
   set(fen, opts = {}) {
     const same = fen === this.fen && opts.movable && !opts.from;  // 只是更新旁邊的說明時，選到一半的子不要被取消
     this.fen = fen; this.chess = new Chess(fen); this.opts = opts; if (!same) { this.sel = null; this.held = null; this.promo.hidden = true; }
@@ -57,6 +61,7 @@ export class Board {
       const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
       return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
     }).join("");
+    if (this.opts.badge && BADGE[this.opts.badge[1]]) { const [x, y] = this.xy(this.opts.badge[0]); this.svg.innerHTML += badge(this.opts.badge[1], Math.min(7.77, x + .92), Math.max(.23, y + .08), .22); }
   }
   /** 格子只在第一次和換邊時建立 */
   build() {

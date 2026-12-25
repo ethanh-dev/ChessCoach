@@ -3,11 +3,12 @@ import { play, wake, moveKind } from "./sound.js";
 import { feel, setFeel, canFeel } from "./feel.js";
 import { Chess } from "./chess.js";
 import { Engine } from "./engine.js";
-import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT } from "./analysis.js";
+import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT, describe, removal, gainAfter, classify } from "./analysis.js";
 import { loadGames, saveGame, local } from "./store.js";
 import { SITE, fetchGames, startLogin, finishLogin } from "./sources.js";
 import { cloudOn, cloud, cloudLogin, finishCloudLogin, cloudLogout, cloudErase, forget, syncOnce, mergeTrained, cleanTrained } from "./cloud.js";
-import { Board, GREEN, RED } from "./board.js";
+import { Board, GREEN, RED, badgeIcon } from "./board.js";
+import { TERMS, linkTerms } from "./glossary.js";
 import { schedule, levelOf, intervalOf, scanSet, verified, openingLeaks, similar, angleOf, effect, TRAIN_N } from "./extra.js";
 
 const $ = s => document.querySelector(s), main = $("#main");
@@ -424,11 +425,11 @@ function panel() {
       return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", p.ext ? "常走" : "當時", "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${w * 100}%"></i></i><span class="num">${pct(w)}</span>`}</button>`; }).join("")}</div>`;
     const again = d.again ? "等一下再考" : card?.due ? `${dueText(card.due)}再考` : "";
     body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
-      <p>${d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${p.played ? plain(p.why) : ""}</p>
+      <p class="say">${v.walk && v.i ? stepText(replay(p.fen, v.lines[v.tab].moves), v.i - 1, v.lines[v.tab].name === "正解" || v.i > 1) : ""}${v.walk && v.i ? "" : d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${!(v.walk && v.i) && p.played ? linkTerms(plain(p.why)) : ""}</p>
       ${lines}
       <div class="extra"><p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
       <p class="kinds"><span>類型</span>${p.cats.map(c => CAT[c][0]).join("、")}</p>
-      <div class="row more">${PLAY}${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">${ICON.game}看整盤</button>` : ""}<button data-act="off">${ICON.off}別再考這題</button></div></div>`;
+      <div class="row more">${PLAY}${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply + 1}">${ICON.game}看整盤</button>` : ""}<button data-act="off">${ICON.off}別再考這題</button></div></div>`;
     strip = `<div class="line" role="group" aria-label="後續走法，點一步看棋盤">${sans.map((s, i) => `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}"${v.i === i + 1 ? ` aria-current="step"` : ""}>${esc(s)}</button>`).join("")}</div>`;
     bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}${MORE}<button class="primary" data-act="nextq">下一題</button>`;
   }
@@ -515,7 +516,7 @@ function showLine(animate = true) {
   if (animate) moveSound(m);
   board.set(m ? m.after : d.p.fen, { right: v.i > 0 && !d.gave && !(d.p.played && v.tab === 1), marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : GREEN]] : [], from: animate && m ? uci(m) : undefined });
 }
-const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
+const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.walk = true; v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
 const nextQ = () => { drill = null; render(); };
 
 /* ---------- 弱點報告 ---------- */
@@ -593,28 +594,93 @@ function gamesPage() {
 }
 function openGame(id, ply) {
   const g = games.find(x => x.id === id); if (!g) return;
-  G = { g, moves: replay(g.start, g.uci), i: ply ?? g.mistakes[0]?.ply ?? 0 }; history.pushState({ game: 1, n: depth() + 1 }, "", "#games"); go("games", true);
+  G = { g, moves: replay(g.start, g.uci), i: ply ?? (g.mistakes[0] ? g.mistakes[0].ply + 1 : 0), line: null }; history.pushState({ game: 1, n: depth() + 1 }, "", "#games"); go("games", true);
 }
-function drawGame(prev) {
-  const { g, moves, i } = G, m = moves[i - 1], bad = g.mistakes.find(x => x.ply === i), was = g.mistakes.find(x => x.ply === i - 1);
+/** 某一步的說明，走法名稱放前面 */
+const stepText = (moves, i, best) => `<b>${esc(moves[i].san)}</b>：${linkTerms(plain(describe(moves, i, best)))}`;
+/* 每一步的評價：自己的失誤用分析時存好的結果，其他步看到時才請引擎算，算過就記住 */
+const studied = new Map();
+const studyKey = i => G.g.id + ":" + i;
+async function study(i) {
+  const s = G, m = s.moves[i - 1], key = studyKey(i); if (!m || studied.has(key)) return studied.get(key);
+  const bad = s.g.mistakes.find(z => z.ply === i - 1);
+  if (bad) { const v = { pv: bad.pv, ref: bad.ref }; studied.set(key, v); return v; }
+  let top = await ask(m.before, opts.depth); const v = { ref: [] };
+  if (top.pv[0] !== uci(m) && lossAt(s, i) >= .07) {  // 可疑的步算深一點，評價才準
+    top = await ask(m.before, opts.depth + 4); v.next = await ask(m.after, opts.depth + 4);
+    v.ref = v.next.pv.slice(0, 8); v.loss = winp(top) + winp(v.next) - 1;
+  }
+  v.top = top; v.pv = top.pv.slice(0, 8);
+  studied.set(key, v); return v;
+}
+const lossAt = (s, i) => (s.g.wp[i - 1] - s.g.wp[i]) * (s.moves[i - 1].color === s.g.me ? 1 : -1);
+const KIND = { best: "是最佳走法", good: "很好", ok: "可以", slip: "不夠精確", miss: "是失誤", blunder: "是嚴重失誤" };
+function judgeMove(i) {
+  const m = G.moves[i - 1], bad = G.g.mistakes.find(z => z.ply === i - 1), s = bad ? { pv: bad.pv, ref: bad.ref } : studied.get(studyKey(i)), mine = m.color === G.g.me, loss = s?.loss ?? lossAt(G, i);
+  const kind = bad ? (bad.level === "嚴重失誤" ? "blunder" : "miss") : !s ? "" : s.pv[0] === uci(m) || new Chess(m.after).isCheckmate() ? "best" : loss < .02 ? "good" : loss < .07 ? "ok" : loss < .15 ? "slip" : loss < .3 ? "miss" : "blunder";
+  const better = s && kind !== "best" ? replay(m.before, s.pv) : [], what = () => describe(G.moves, i - 1, kind === "best");
+  let text, threat = false;
+  if (["slip", "miss", "blunder"].includes(kind) && better.length) {
+    const ref = replay(m.after, s.ref);
+    const c = bad || !s.next ? bad : classify(m, s.top, { cp: -s.next.cp, mate: s.next.mate == null ? null : -s.next.mate }, better, ref);
+    let why = c?.why || ""; threat = /^(a:|into|left)/.test(c?.cats[0] || "");
+    if (/^較好的走法是|連續戰術/.test(why)) { const cut = removal(ref); if (cut) { why = `對手${cut.text}。`; threat = true; } }
+    // 「一串連續戰術」太籠統，改說關鍵的那一步
+    if (/連續戰術/.test(why)) why = !better[0].captured && ref[0] && /可以先|對手從/.test(why) ? `對手接著走 ${ref[0].san}：${describe([m, ...ref], 1, true)}` : "";
+    if (!mine && !bad) why = why.replace(/對手|你/g, w => w === "你" ? "對手" : "你");
+    text = !why || /^較好的走法是/.test(why) ? `${better[0].san} 比較好：${describe([G.moves[i - 2], ...better].filter(Boolean), i > 1 ? 1 : 0, true)}` : why;
+  } else text = what();
+  return { m, mine, kind, text, threat, better, ref: s?.ref?.length ? replay(m.after, s.ref) : [], pv: s?.pv || [], ready: !!s };
+}
+/** 進入一條後續：best 最佳走法，ref 這步之後對方怎麼應，next 最佳走法之後的發展 */
+function openLine(kind) {
+  const i = G.i, m = G.moves[i - 1]; if (!m) return;
+  const v = judgeMove(i), moves = kind === "ref" ? v.ref : replay(m.before, v.pv); if (!moves.length) return;
+  const lead = kind === "ref" ? m : G.moves[i - 2]; G.line = { kind, moves, all: lead ? [lead, ...moves] : moves, off: lead ? 1 : 0, j: 1 };
+  if (v.kind === "best" && kind === "best" && moves.length > 1) G.line.j = 2;
+  moveSound(moves[G.line.j - 1]); drawGame(undefined, true);
+}
+const seekLine = j => { const L = G.line; if (j < 1) { G.line = null; return drawGame(); } const was = L.j; L.j = Math.min(L.moves.length, j); if (was === L.j) return; moveSound(L.moves[L.j - 1]); drawGame(undefined, was === L.j - 1); };
+/** 走法清單：完整對局和後續變化共用 */
+function moveList(moves, act, on, bad = () => false) {
+  const f = moves[0].before.split(" "), x0 = f[1] === "w" ? 0 : 1, num = +f[5];
+  let list = x0 ? `<span>${num}</span><span>…</span>` : "";
+  moves.forEach((mv, k) => { if ((k + x0) % 2 === 0) list += `<span>${num + (k + x0) / 2}</span>`; list += `<button data-act="${act}" data-i="${k + 1}" class="${[bad(k) && "bad", on === k + 1 && "on"].filter(Boolean).join(" ")}">${esc(mv.san)}</button>`; });
+  return list;
+}
+function drawGame(prev, slide) {
+  const { g, moves, i, line: L } = G, m = moves[i - 1], v = m && judgeMove(i), harm = v && (v.kind === "miss" || v.kind === "blunder"), at = L ? L.moves[L.j - 1] : m, last = L && L.j === L.moves.length;
   if (!board) board = new Board($("#board"), { orient: g.me });
   if (prev != null && prev !== i) moveSound(m);
-  board.set(m ? m.after : g.start, { marks: m ? [m.from, m.to] : [], from: m && prev === i - 1 ? uci(m) : undefined,
-    arrows: bad ? [[bad.played, RED], [bad.best, GREEN]] : was?.ref[0] ? [[was.ref[0], RED]] : [] });
+  const tone = L ? (L.kind === "best" && L.j === 1 ? "best" : "") : v && KIND[v.kind] ? v.kind : "", tint = tone === "best" ? "t-best" : tone === "miss" || tone === "blunder" ? "t-bad" : "";
+  board.set(at ? at.after : g.start, { marks: at && !tint ? [at.from, at.to] : [], tint: tint ? { [at.from]: tint, [at.to]: tint } : {}, badge: tone ? [at.to, tone] : null, from: at && (L ? slide : prev === i - 1) ? uci(at) : undefined,
+    arrows: L ? (L.moves[L.j] ? [[uci(L.moves[L.j]), GREEN]] : []) : v?.threat && v.ref[0] ? [[uci(v.ref[0]), RED]] : [] });
   const n = g.wp.length - 1, pts = g.wp.map((w, k) => `${(k / n * 100).toFixed(2)},${(40 - w * 40).toFixed(1)}`).join(" "), x = i / n * 100;
-  const x0 = moves[0].color === "w" ? 0 : 1, num = +g.start.split(" ")[5];
-  let list = x0 ? `<span>${num}</span><span>…</span>` : "";
-  moves.forEach((mv, k) => { if ((k + x0) % 2 === 0) list += `<span>${num + (k + x0) / 2}</span>`; list += `<button data-act="seek" data-i="${k + 1}" class="${[g.mistakes.some(z => z.ply === k) && "bad", i === k + 1 && "on"].filter(Boolean).join(" ")}">${esc(mv.san)}</button>`; });
+  const gain = last && !new Chess(at.after).isGameOver() ? gainAfter(L.moves) * (L.moves[0].color === g.me ? 1 : -1) : 0;
+  const head = L ? `${L.kind === "ref" ? "這步之後" : "最佳走法"}<small>第 ${L.j} 步，共 ${L.moves.length} 步</small>`
+    : !m ? `開局<small>你執${g.color}</small>` : `${badgeIcon(v.kind)}<span>${v.mine ? "" : "對手 "}${esc(m.san)}${v.kind ? ` ${KIND[v.kind]}` : ""}</span><small class="wp">${pct(g.wp[i])}</small>`;
+  const text = L ? `${stepText(L.all, L.j - 1 + L.off, true)}${last && Math.abs(gain) >= 1 ? `走到這裡，${gain > 0 ? "你" : "對手"}多賺 ${Math.abs(gain)} 分。` : ""}` : !m ? "按 › 一步一步看，每一步都有說明。" : linkTerms(plain(v.text));
+  const best = v?.kind === "best", pick = (k, label, on) => `<button data-act="line" data-k="${k}" class="${L?.kind === k ? "on" : ""}" aria-pressed="${L?.kind === k}"${on ? "" : " disabled"}>${label}</button>`;
+  const look = `<div class="look">${pick("best", best ? "看後續" : `看最佳${v?.better[0] ? ` <b>${esc(v.better[0].san)}</b>` : ""}`, best ? v.pv.length > 1 : v?.better.length)}${pick("ref", harm && !v.mine ? "你可以怎麼應" : "看後果", v?.ref.length)}</div>`;
+  const list = L ? moveList(L.moves, "lseek", L.j) : moveList(moves, "seek", i, k => g.mistakes.some(z => z.ply === k));
   keepScroll($("#panel"), () => { $("#panel").innerHTML = `<div class="head"><h2>${g.result}　對 ${esc(g.opp)}</h2><button class="plain" data-act="back">返回</button></div>
-    <div class="info" data-k="game">${bad ? `<p class="lead"><b class="no">${esc(bad.playedSan)}</b> 是失誤，應該走 <b class="ok">${esc(bad.bestSan)}</b>。${/^較好的走法是/.test(bad.why) ? "" : plain(bad.why)}</p>` : ""}
-    <div class="scrub"><svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#f1dcb5"/><path d="M0 20H100" stroke="#8a6a4c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#d4553d" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg><i class="now" style="left:${x}%"></i></div>
-    <p class="mute">你的勝率 <b class="wp">${pct(g.wp[i])}</b>。紅線是失誤，左右拖可以翻看。</p>
+    <div class="info" data-k="game"><div class="call">${head}</div><p class="say">${text}</p>${look}
+    <div class="scrub"><svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="你的勝率走勢，紅線是失誤，左右拖可以翻看"><polygon points="0,40 ${pts} 100,40" fill="#f1dcb5"/><path d="M0 20H100" stroke="#8a6a4c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#d4553d" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg><i class="now" style="left:${x}%"></i></div>
     <div class="extra"><p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}${/^https:\/\//.test(g.url) ? `　<a href="${esc(g.url)}" target="_blank" rel="noopener">在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</a>` : ""}</p>
     <div class="row more">${PLAY}${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">${ICON.drill}練習這盤失誤</button>` : ""}</div></div></div>
     <div class="strip"><div class="moves line">${list}</div></div>
-    <div class="row bar-main">${stepBtn("prev", i > 0)}${stepBtn("next", i < moves.length)}${MORE}<button class="primary" data-act="jump"${g.mistakes.length ? "" : " disabled"}>${g.mistakes.length ? "下一個失誤" : "這盤沒有失誤"}</button></div>`; });
+    <div class="row bar-main">${stepBtn("prev", L || i > 0)}${stepBtn("next", L ? !last : i < moves.length)}${MORE}${L ? `<button class="primary" data-act="unline">回到對局</button>` : `<button class="primary" data-act="jump"${g.mistakes.length ? "" : " disabled"}>${g.mistakes.length ? "下一個失誤" : "這盤沒有練習題"}</button>`}</div>`; });
   const on = $(".moves .on"), box = on?.parentElement; if (on) box.scrollTop = on.offsetTop - box.clientHeight / 2;
   syncBar();
+  if (m && !L && !v.ready) studySoon();
+}
+/** 停在一步上才算，快速翻頁時不排隊；算完順便先算下一步 */
+let studyTimer;
+function studySoon() {
+  clearTimeout(studyTimer); const s = G, i = G.i;
+  studyTimer = setTimeout(async () => {
+    try { await study(i); if (G === s && page === "games" && !scrub) { if (G.i === i && !G.line) drawGame(); if (G.i === i && i < s.moves.length) await study(i + 1); } } catch {}
+  }, 160);
 }
 /** 在勝率圖上拖：棋盤跟著換，放開後才重畫整個面板 */
 let scrub = null;
@@ -627,13 +693,15 @@ function scrubTo(e) {
   const line = $(".moves"); line?.querySelector(".on")?.classList.remove("on"); const on = line?.querySelector(`[data-i="${i}"]`);
   if (on) { on.classList.add("on"); line.scrollLeft = on.offsetLeft - line.clientWidth / 2 + on.offsetWidth / 2; line.scrollTop = on.offsetTop - line.clientHeight / 2; }
 }
-document.addEventListener("pointerdown", e => { const el = e.target.closest?.(".scrub"); if (!el || !G || e.button) return; scrub = { el, r: el.getBoundingClientRect(), from: G.i }; try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add("held"); scrubTo(e); });
+document.addEventListener("pointerdown", e => { const el = e.target.closest?.(".scrub"); if (!el || !G || e.button) return; G.line = null; scrub = { el, r: el.getBoundingClientRect(), from: G.i }; try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add("held"); scrubTo(e); });
 document.addEventListener("pointermove", e => { if (scrub) scrubTo(e); });
 for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { if (!scrub) return; const f = scrub.from; scrub = null; if (G && page === "games") drawGame(f === G.i ? undefined : f); });
-const seek = i => { const p = G.i; G.i = Math.max(0, Math.min(G.moves.length, i)); drawGame(p); };
+const seek = i => { const p = G.line ? undefined : G.i; G.line = null; G.i = Math.max(0, Math.min(G.moves.length, i)); drawGame(p); };
 
 /* ---------- 跟引擎下 ---------- */
 let P = null;
+/** 停在自己的失誤上時，從走錯之前開始，才能重下一次 */
+const playFrom = () => G.line ? G.line.moves[G.line.j - 1].after : G.g.mistakes.some(z => z.ply === G.i - 1) ? G.moves[G.i - 1].before : G.moves[G.i - 1]?.after || G.g.start;
 const wonBack = () => local.get("cwa3:won", {});
 function startPlay(fen, me, back, goal = false) { P = { goal, start: fen, me, back, moves: [], wp: null, msg: "", busy: false, id: Math.random() }; go("play", true); evalPlay(); }
 const playFen = () => P.moves.at(-1)?.after || P.start;
@@ -868,11 +936,18 @@ const act = {
   nextq: nextQ,
   off: () => { const s = progress(), f = drill.p.fen; s.cards[f] = { ...(s.cards[f] || { box: 0 }), off: true, u: Date.now() }; local.set(pkey(), s); queue = queue.filter(p => p.fen !== f); nextQ(); },
   tab: b => stepLine(0, +b.dataset.i), ply: b => stepLine(+b.dataset.i),
-  prev: () => page === "games" ? seek(G.i - 1) : stepLine(drill.view.i - 1),
-  next: () => page === "games" ? seek(G.i + 1) : stepLine(drill.view.i + 1),
+  prev: () => page === "games" ? G.line ? seekLine(G.line.j - 1) : seek(G.i - 1) : stepLine(drill.view.i - 1),
+  next: () => page === "games" ? G.line ? seekLine(G.line.j + 1) : seek(G.i + 1) : stepLine(drill.view.i + 1),
   seek: b => seek(+b.dataset.i), back: () => G && depth() ? history.back() : go("games"),
-  jump: () => { const n = G.g.mistakes.find(m => m.ply > G.i) || G.g.mistakes[0]; seek(n.ply); },
-  playout: () => page === "games" ? startPlay(G.moves[G.i - 1]?.after || G.g.start, G.g.me, "games") : startPlay(drill.p.fen, drill.p.fen.split(" ")[1], "drill"),
+  jump: () => { const n = G.g.mistakes.find(m => m.ply + 1 > G.i) || G.g.mistakes[0]; seek(n.ply + 1); },
+  line: b => G.line?.kind === b.dataset.k ? act.unline() : openLine(b.dataset.k), lseek: b => seekLine(+b.dataset.i), unline: () => { G.line = null; drawGame(); },
+  term: b => {
+    const t = TERMS[b.dataset.t], d = document.createElement("dialog"); d.className = "sheet about"; d.setAttribute("aria-label", t.name);
+    d.innerHTML = `<h2>${t.name}<small>${t.en}</small></h2><p>${t.text}</p><div class="demo"></div><button class="plain" data-close>知道了</button>`;
+    d.onclick = e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); }; d.onclose = () => d.remove();
+    document.body.append(d); new Board(d.querySelector(".demo"), { orient: "w" }).set(t.fen, { marks: t.marks, arrows: t.arrows.map(a => [a, GREEN]) }); d.showModal();
+  },
+  playout: () => page === "games" ? startPlay(playFrom(), G.g.me, "games") : startPlay(drill.p.fen, drill.p.fen.split(" ")[1], "drill"),
   endplay: () => { const b = P.back; P = null; goBack(b); },
   undo: () => { while (P.moves.length && P.moves.pop().color !== P.me); P.msg = ""; evalPlay(); },
   restart: () => { P.moves = []; P.msg = ""; evalPlay(); },
