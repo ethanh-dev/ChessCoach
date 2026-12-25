@@ -362,7 +362,8 @@ const scopeName = f => { const k = f.slice(f.indexOf(":") + 1); return f.startsW
 function filterBox() {
   const p = puzzles(), o = (v, t) => `<option value="${esc(v)}"${v === filter ? " selected" : ""}>${esc(t)}</option>`;
   const by = (f, label, key) => { const c = new Map(); for (const m of p) for (const k of [f(m)].flat()) if (k) c.set(k, (c.get(k) || 0) + 1); return `<optgroup label="${label}">${[...c].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, n]) => o(`${key}:${k}`, `${CAT[k]?.[0] || k}（${n}）`)).join("")}</optgroup>`; };
-  return `<label class="scope"><span>練習範圍</span><select data-change="filter">${o("", "今日安排")}${filter.startsWith("game:") ? o(filter, "這一盤的失誤") : ""}${by(m => m.cats, "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && m.g.color + "｜" + m.g.opening, "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}</select></label>`;
+  const list = `${by(m => m.cats, "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && m.g.color + "｜" + m.g.opening, "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}`;  // 少見的類型沒列在選單裡時，補上目前這一個
+  return `<label class="scope"><span>練習範圍</span><select data-change="filter">${o("", "今日安排")}${filter && !list.includes(" selected") ? o(filter, scopeName(filter)) : ""}${list}</select></label>`;
 }
 function newDrill() {
   const p = queue?.[0];
