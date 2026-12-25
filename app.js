@@ -207,7 +207,7 @@ ${cloudOn ? (cloud.token ? `<p>已登入雲端，填上你的帳號就能開始�
     <div class="or">或</div>
     <form data-form="chess"><label>chess.com 名稱<input name="user" value="${esc(accounts.chess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
     <div class="row"><button class="primary big"${job ? " disabled" : ""}>${job ? "分析中" : "分析我的對局"}</button>${job ? `<button type="button" data-act="stop">停止</button>` : ""}</div></form>
-    ${syncLine()}${job ? `<p class="mute">第一次要幾分鐘，這個畫面要開著。有結果就會先顯示。</p>` : ""}</div>${job ? "" : installCard()}</div>`;
+    ${syncLine()}${job ? `<p class="mute">第一次要幾分鐘，這個畫面要開著。有結果就會先顯示。</p>` : ""}<p class="mute" style="margin:18px 0 0">${NOT_AFFILIATED}<a href="#privacy">隱私權說明</a></p></div>${job ? "" : installCard()}</div>`;
   const s = progress(), keep = filter; filter = "";
   if (job && !drill && !keep && !setName) queue = null;  // 分析中題庫一直在增加，重新排
   if (!queue && !keep && !setName) { queue = plan(); total = queue.length; }
@@ -779,12 +779,35 @@ function settings() {
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>走棋時震動</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
     ${installCard(true)}
     <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div><p class="err" id="import-note" role="status"></p></div>
+    <p class="mute">${NOT_AFFILIATED}<a href="#privacy">隱私權說明</a></p>
     <p class="mute"><a href="https://github.com/ethanh-dev/Rechess/blob/main/LICENSE" target="_blank" rel="noopener">© 2026 Ethan，保留所有權利</a>。下列開源元件依各自授權。</p>
     <p class="mute">引擎：<a href="licenses/GPL-3.0.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。弱點特訓的題目：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：<a href="licenses/chess.js-BSD-2-Clause.txt">chess.js</a>，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
 }
 
+/* ---------- 隱私權說明 ---------- */
+const NOT_AFFILIATED = "這是個人做的網站，跟 chess.com、lichess 沒有隸屬或合作關係。";
+const privacy = () => `<div class="page"><h1>你的資料</h1>
+    <p class="mute">隱私權說明，2026-12-25 更新</p>
+    <div class="card"><h2>存在這台裝置</h2><p>不登入也能用全部的練習。這時候下面這些只存在你的瀏覽器裡：</p>
+      <ul><li>你填的 chess.com、lichess 名稱</li><li>抓下來的公開對局和分析結果，包含對手的名稱和等級分</li><li>練習進度和設定</li></ul>
+      <p>棋局分析也在你的裝置上執行，不會傳出去。</p></div>
+    ${cloudOn ? `<div class="card"><h2>登入後，雲端會存什麼</h2><p>登入是選用的，只為了讓手機和電腦的進度同步。登入後，雲端會多存：</p>
+      <ul><li>Google 的 Email 和帳號代碼，或 lichess 的名稱和代碼，用來認出是你</li><li>上面列的帳號名稱、對局分析、練習進度和設定</li><li>登入憑證，超過 180 天沒使用就失效</li></ul>
+      <p>這裡看不到你的密碼，也不能替你下棋或發訊息。資料存在 Cloudflare，網站管理者技術上看得到，但只用來提供同步，不會賣給別人。</p></div>` : ""}
+    <div class="card"><h2>怎麼刪除</h2><ul>
+      ${cloudOn ? `<li><b>雲端</b>：登入後，到<a href="#settings">設定</a>按「刪除雲端資料」，再按一次確認，會立刻刪掉你的帳號和所有同步資料。Cloudflare 的自動備份可能會再留一小段時間才清掉。</li>` : ""}
+      <li><b>這台裝置</b>：在瀏覽器的設定裡，清除這個網站的資料。${cloudOn ? "刪除雲端資料時，裝置上的進度不會跟著刪。" : ""}</li>
+      <li>先到<a href="#settings">設定</a>按「匯出備份」，可以自己留一份。</li></ul></div>
+    <div class="card"><h2>會連到哪些網站</h2><ul>
+      <li><b>chess.com、lichess</b>：用你填的名稱抓公開對局，弱點特訓的題目也來自 lichess。</li>
+      ${cloudOn ? `<li><b>Google、lichess</b>：只有你按登入時才會連。</li>` : ""}
+      <li><b>GitHub${cloudOn ? "、Cloudflare" : ""}</b>：放網站${cloudOn ? "和同步資料" : ""}的地方，會像一般網站一樣記錄 IP 位址等連線資料。</li></ul>
+      <p>沒有廣告，也沒有追蹤或流量統計工具。</p></div>
+    <div class="card"><h2>關於這個網站</h2><p>${NOT_AFFILIATED}名稱和商標屬於各自的擁有者。</p>
+      <p>有問題或想刪除資料，可以在 <a href="https://github.com/ethanh-dev/Rechess/issues" target="_blank" rel="noopener">GitHub</a> 留言。那裡是公開的，不要寫 Email 或其他私人資料。</p></div></div>`;
+
 /* ---------- 路由與事件 ---------- */
-const PAGES = { today, scan: scanPage, drill: drillPage, report, games: gamesPage, settings, play: () => P ? boardPage : today() };
+const PAGES = { today, scan: scanPage, drill: drillPage, report, games: gamesPage, settings, privacy, play: () => P ? boardPage : today() };
 /** 手機上做題、覆盤、對弈時是全螢幕：收起底部選單，改用頂欄返回 */
 function syncBar() {
   const on = !!$("#board"), h = $("#panel .head h2"), r = $("#panel .head .mute");
@@ -795,7 +818,7 @@ let lastPage = "";
 function render() {
   board = null; main.innerHTML = PAGES[page]();
   if (lastPage !== page) { main.classList.remove("enter"); void main.offsetWidth; main.classList.add("enter"); lastPage = page; }
-  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.hash === "#" + (page === "play" ? P?.back : page === "scan" ? "today" : page)));
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.hash === "#" + (page === "play" ? P?.back : page === "scan" ? "today" : page === "privacy" ? "settings" : page)));
   if (page === "today") drawPeek();
   if (page === "drill" && drill) drawDrill();
   if (page === "games" && G) drawGame();
