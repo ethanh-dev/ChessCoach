@@ -2,10 +2,18 @@
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
 
-export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(190,58,36,.86)";
+export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(206,66,44,.82)", ORANGE = "rgba(236,158,44,.86)", LIME = "rgba(120,176,74,.9)";
 const FILES = "abcdefgh";
 /** 走法評價的小圓標，畫在格子右上角 */
-const BADGE = { best: ["#2f8f5a", '<polygon points="0.000,-0.119 0.032,-0.038 0.119,-0.033 0.052,0.023 0.073,0.107 0.000,0.061 -0.073,0.107 -0.052,0.023 -0.119,-0.033 -0.032,-0.038" fill="#fff" stroke="#fff" stroke-width=".02" stroke-linejoin="round"/>'], good: ["#5f9e52", '<path d="M-.115-.005h.045v.105h-.045zM-.045-.005L.005-.115c.035 0 .045.025.04.05l-.012.045h.06c.025 0 .035.02.03.04l-.02.06c-.005.015-.015.02-.03.02h-.118z" fill="#fff" stroke="#fff" stroke-width=".014" stroke-linejoin="round"/>'], ok: ["#8a9a6c", '<path d="M-.1 0l.07.08L.1-.09" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>'], slip: ["#c98a1b", "?!"], miss: ["#dd7430", "?"], blunder: ["#d2452f", "??"] };
+const BADGE = {
+  brill: ["#179b8c", "!!"], great: ["#4a7fb8", "!"], tricky: ["#8a63c9", "!?"], book: ["#a5764a", '<path d="M0-.065C-.03-.09-.075-.095-.115-.085v.15C-.075.055-.03.06 0 .085.03.06.075.055.115.065v-.15C.075-.095.03-.09 0-.065z" fill="#fff"/><path d="M0-.06V.075" stroke="#a5764a" stroke-width=".018"/>'],
+  best: ["#2f8f5a", '<polygon points="0.000,-0.119 0.032,-0.038 0.119,-0.033 0.052,0.023 0.073,0.107 0.000,0.061 -0.073,0.107 -0.052,0.023 -0.119,-0.033 -0.032,-0.038" fill="#fff" stroke="#fff" stroke-width=".02" stroke-linejoin="round"/>'],
+  good: ["#5f9e52", '<path d="M-.115-.005h.045v.105h-.045zM-.045-.005L.005-.115c.035 0 .045.025.04.05l-.012.045h.06c.025 0 .035.02.03.04l-.02.06c-.005.015-.015.02-.03.02h-.118z" fill="#fff" stroke="#fff" stroke-width=".014" stroke-linejoin="round"/>'],
+  ok: ["#8a9a6c", '<path d="M-.1 0l.07.08L.1-.09" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>'],
+  slip: ["#d19a22", "?!"], miss: ["#e07b33", "?"], lost: ["#d8655f", '<path d="M-.075-.075l.15.15M.075-.075l-.15.15" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round"/>'], blunder: ["#d2452f", "??"],
+  win: ["#5f9e52", '<path d="M-.11.075L-.125-.06l.065.055L0-.1l.06.095L.125-.06.11.075z" fill="#fff" stroke="#fff" stroke-width=".015" stroke-linejoin="round"/>'], lose: ["#d2452f", '<path d="M-.065-.105v.21" stroke="#fff" stroke-width=".035" stroke-linecap="round"/><path d="M-.05-.1h.15l-.045.055L.1.01h-.15z" fill="#fff"/>'], draw: ["#8a8177", "½"],
+};
+export const TONE = Object.fromEntries(Object.entries(BADGE).map(([k, v]) => [k, v[0]]));
 const badge = (k, x, y, r = .2) => { const [c, t] = BADGE[k]; return `<g transform="translate(${x} ${y}) scale(${r / .2})"><circle r=".2" fill="${c}" stroke="#fff" stroke-width=".025"/>${t[0] === "<" ? t : `<text y=".09" text-anchor="middle" font-size=".25" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${t}</text>`}</g>`; };
 export const badgeIcon = k => BADGE[k] ? `<svg class="mark" viewBox="-.23 -.23 .46 .46" aria-hidden="true">${badge(k, 0, 0)}</svg>` : "";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -61,7 +69,7 @@ export class Board {
       const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
       return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
     }).join("");
-    if (this.opts.badge && BADGE[this.opts.badge[1]]) { const [x, y] = this.xy(this.opts.badge[0]); this.svg.innerHTML += badge(this.opts.badge[1], Math.min(7.77, x + .92), Math.max(.23, y + .08), .22); }
+    for (const [s, k] of [...(this.opts.badge ? [this.opts.badge] : []), ...(this.opts.badges || [])]) if (BADGE[k]) { const [x, y] = this.xy(s); this.svg.innerHTML += badge(k, Math.min(7.77, x + .92), Math.max(.23, y + .08), .22); }
   }
   /** 格子只在第一次和換邊時建立 */
   build() {

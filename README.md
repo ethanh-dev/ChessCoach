@@ -4,7 +4,7 @@
 
 [打開網站](https://ethanh-dev.github.io/Rechess/)：填上 chess.com 或 lichess 的名稱就能開始。免費，不用安裝。
 
-![複習一題自己的失誤：顯示正解、當時的走法和勝率變化](docs/drill-v36.png)
+![複習一題自己的失誤：顯示正解、當時的走法和勝率變化](docs/drill-v37.png)
 
 ## 為什麼做這個
 
@@ -20,20 +20,21 @@
 - **弱點特訓**：找出你最近最常錯的類型，從 lichess 題庫挑 10 題沒看過的來練。
 - **看懂每一題**：有箭頭提示、正解的後續走法，也能從那個局面接著跟引擎下。
 - **對局回顧**：先看總結（雙方精準度、各種走法的次數），點數字可以只看那一類；回顧會從第一步播到每個重點。棋盤左邊有勝率條，每一步都有評價和中文說明，可以看最佳走法和後續變化，也能在棋盤上自己試走，引擎馬上評價。左右拖動勝率圖就能快速翻看。
-- **名詞解釋**：說明裡的牽制、前哨站、皮爾斯伯里馬等術語，點一下就有解釋和示範棋盤。
+- **評價與箭頭**：十一級評價，每一級都有明確意思。紅箭頭是對手的反擊，橘箭頭是這步的用意，綠箭頭是比較好的走法。
+- **開局與名詞解釋**：認得 3,000 多個開局變化，點名稱就能看中文說明、示範棋盤和每一步的用意。牽制、前哨站、皮爾斯伯里馬等術語也一樣。
 - **音效**：真的木棋盤錄音，走棋、吃子、將軍、答對答錯各有聲音，Android 手機還會震動。都可以在「設定」關掉。
 
-![弱點報告：最常見的失誤類型與改善建議](docs/report-v36.png)
+![弱點報告：最常見的失誤類型與改善建議](docs/report-v37.png)
 
-![對局回顧：勝率條、說明、棋譜和勝率圖](docs/game-v36.png)
+![對局回顧：勝率條、說明、棋譜和勝率圖](docs/game-v37.png)
 
-![今天的訓練：複習失誤、威脅掃描、弱點特訓](docs/today-v36.png)
+![今天的訓練：複習失誤、威脅掃描、弱點特訓](docs/today-v37.png)
 
 ## 手機
 
 可以加到主畫面，像 App 一樣全螢幕使用。棋盤滿版，按鈕都在拇指構得到的地方。沒有網路時，也能練習已經分析好的對局。
 
-![手機畫面：今天的訓練、解題後的說明、對局回顧](docs/phone-v36.png)
+![手機畫面：今天的訓練、解題後的說明、對局回顧](docs/phone-v37.png)
 
 - **iPhone**：用 Safari 打開，按「分享」，選「加入主畫面」。
 - **Android**：用 Chrome 打開，從選單選「安裝應用程式」或「加到主畫面」。
@@ -84,6 +85,7 @@
 | 棋子圖案 | cburnett，Colin M.L. Burnett，取自 [chessground](https://github.com/lichess-org/chessground) | GPLv2+，已改色，見 [GPL-3.0.txt](licenses/GPL-3.0.txt) |
 | 棋子落盤聲 | [Chess Pieces Move (Close)](https://freesound.org/people/JJTaynos/sounds/733927/)，JJTaynos，經 [Patzer](https://github.com/SikamikanikoBG/patzer) 剪輯 | CC0，已調音 |
 | 標題字型 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，只收錄用到的字 | OFL 1.1，見 [fonts/OFL.txt](fonts/OFL.txt) |
+| 開局名稱 | [lichess chess-openings](https://github.com/lichess-org/chess-openings) | CC0 |
 | 弱點特訓 | [lichess 公開題庫](https://database.lichess.org/#puzzles) | CC0 |
 
 這個網站與 chess.com、lichess 沒有隸屬關係。截圖使用示範資料。

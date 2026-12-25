@@ -20,18 +20,21 @@ export class Engine {
     j.onLine?.(l);
     if (j.done(l)) { this.job = null; j.resolve(l); }
   }
-  /** 回傳 {cp|mate, pv[]}，分數為走棋方視角 */
-  analyse(fen, depth) {
+  /** 回傳 {cp|mate, pv[]}，分數為走棋方視角。two：連次佳走法一起算，放在 second */
+  analyse(fen, depth, two) {
     const task = this.queue.then(async () => {
       await this.ready;
-      const out = { cp: 0, mate: null, pv: [] };
+      const best = { cp: 0, mate: null, pv: [] }, second = { cp: 0, mate: null, pv: [] };
+      if (two) this.w.postMessage("setoption name MultiPV value 2");
       await this.run([`position fen ${fen}`, `go depth ${depth}`], l => l.startsWith("bestmove"), l => {
         const m = l.match(/^info .*?score (cp|mate) (-?\d+)(?!.*(?:lowerbound|upperbound)).*? pv (.+)$/);
         if (!m) return;
+        const out = / multipv 2 /.test(l) ? second : best;
         if (m[1] === "cp") { out.cp = +m[2]; out.mate = null; } else out.mate = +m[2];
         out.pv = m[3].trim().split(" ");
       });
-      return out;
+      if (two) { this.w.postMessage("setoption name MultiPV value 1"); if (second.pv.length) best.second = second; }
+      return best;
     });
     this.queue = task.catch(() => {});
     return task;

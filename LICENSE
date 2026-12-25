@@ -9,6 +9,7 @@
 以下開源元件不屬於上述範圍，各依原本的授權，本聲明不限制那些授權給你的權利：
 - sf.js、sf.wasm（Stockfish.js）：GPL-3.0，見 licenses/GPL-3.0.txt
 - pieces.css（cburnett 棋子，已改色）：GPL-2.0 或更新版本，見 licenses/GPL-3.0.txt
+- openings.js（lichess chess-openings）：CC0 1.0
 - chess.js：BSD-2-Clause，見 licenses/chess.js-BSD-2-Clause.txt
 - fonts/wenkai.woff2（霞鶩文楷 TC）：OFL 1.1，見 fonts/OFL.txt
 - wood.js 的錄音、lichess 題庫：CC0

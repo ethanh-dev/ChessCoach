@@ -3,12 +3,14 @@ import { play, wake, moveKind } from "./sound.js";
 import { feel, setFeel, canFeel } from "./feel.js";
 import { Chess } from "./chess.js";
 import { Engine } from "./engine.js";
-import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT, describe, removal, gainAfter, classify } from "./analysis.js";
+import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT, describe, removal, gainAfter, classify, phaseOf, NAME, VALUE, exchange } from "./analysis.js";
+import { grade as rate, byLoss, sacrifice, ideaArrows, threatArrows } from "./grade.js";
 import { loadGames, saveGame, local } from "./store.js";
 import { SITE, fetchGames, startLogin, finishLogin } from "./sources.js";
 import { cloudOn, cloud, cloudLogin, finishCloudLogin, cloudLogout, cloudErase, forget, syncOnce, mergeTrained, cleanTrained } from "./cloud.js";
-import { Board, GREEN, RED, badgeIcon } from "./board.js";
+import { Board, GREEN, RED, ORANGE, LIME, TONE, badgeIcon } from "./board.js";
 import { TERMS, linkTerms } from "./glossary.js";
+import { opening } from "./openinfo.js";
 import { schedule, levelOf, intervalOf, scanSet, verified, openingLeaks, similar, angleOf, effect, TRAIN_N } from "./extra.js";
 
 const $ = s => document.querySelector(s), main = $("#main");
@@ -34,12 +36,12 @@ setFeel(() => opts.haptic);
 
 /* ---------- 引擎（作答與對弈用） ---------- */
 let judge;
-const ask = async (fen, depth) => {
+const ask = async (fen, depth, two) => {
   const c = new Chess(fen);
   if (c.isCheckmate()) return { cp: 0, mate: -1, pv: [] };
   if (c.isDraw()) return { cp: 0, mate: null, pv: [] };
   if (!judge || judge.dead) judge = new Engine();
-  return judge.analyse(fen, depth);
+  return judge.analyse(fen, depth, two);
 };
 
 /* ---------- 同步 ---------- */
@@ -198,7 +200,7 @@ function startDrill(f = "", extra = 0) { setName = ""; filter = f; queue = plan(
 
 /* ---------- 今天 ---------- */
 const topCats = (list = allMistakes()) => { const c = new Map(); for (const m of list) c.set(m.cats[0], (c.get(m.cats[0]) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]); };
-const gameRow = g => `<button class="game" data-act="open" data-id="${esc(g.id)}"><span class="res ${g.result}">${g.result}</span><span>${esc(g.opp)}${g.oppElo ? ` (${g.oppElo})` : ""}<small>${sources().length > 1 ? (SITE[g.src || "chess"] || "PGN") + "　" : ""}${esc(g.date)}　執${g.color}　${esc(g.opening)}</small></span><span class="${g.mistakes.length ? "" : "ok"}">${g.mistakes.length ? g.mistakes.length + " 個失誤" : "沒有失誤"}</span></button>`;
+const gameRow = g => `<button class="game" data-act="open" data-id="${esc(g.id)}"><span class="res ${g.result}">${g.result}</span><span>${esc(g.opp)}${g.oppElo ? ` (${g.oppElo})` : ""}<small>${sources().length > 1 ? (SITE[g.src || "chess"] || "PGN") + "　" : ""}${esc(g.date)}　執${g.color}　${esc(g.opening)}</small></span><span class="${g.mistakes.length ? "" : "mute"}">${g.mistakes.length ? g.mistakes.length + " 題可練習" : "沒有練習題"}</span></button>`;
 const syncLine = () => `<p class="mute sync-text${noteBad ? " err" : ""}" role="status">${esc(note)}</p><progress class="sync-bar" max="1" value="${job?.total ? job.done / job.total : 0}"${job?.total ? "" : " hidden"}></progress>`;
 
 function today() {
@@ -593,43 +595,87 @@ function gamesPage() {
   return gamePage();
 }
 const gamePage = () => `<div class="split rev${G.sum ? " sum" : ""}"><div class="stage"><div class="who" id="who-foe"></div><div class="deck"><div class="ebar" role="img"><i></i><b></b></div><div id="board"></div></div><div class="who" id="who-me"></div></div><div class="card side" id="panel"></div></div>`;
-function openGame(id, ply) {
-  const g = games.find(x => x.id === id); if (!g) return;
+/** ply 沒給就先看總結。網址會記住哪一盤、第幾步，重新整理或存成書籤都回得來 */
+function makeGame(id, ply) {
+  const g = games.find(x => x.id === id); if (!g) return null;
   const moves = replay(g.start, g.uci), sum = ply == null;
-  G = { g, moves, i: ply ?? moves.length, line: null, sum, fromSum: sum, timer: 0 }; history.pushState({ game: 1, n: depth() + 1 }, "", "#games"); go("games", true);
+  return { g, moves, kinds: [], i: sum ? moves.length : Math.max(0, Math.min(moves.length, ply | 0)), line: null, sum, fromSum: sum, timer: 0 };
+}
+const gameHash = () => `#games/${encodeURIComponent(G.g.id)}${G.sum ? "" : "/" + G.i}`;
+let hashTimer = 0; const keepHash = () => { if (hashTimer) return; hashTimer = setTimeout(() => { hashTimer = 0; if (G && page === "games" && location.hash !== gameHash()) history.replaceState(history.state, "", gameHash()); }, 250); };
+function openGame(id, ply) {
+  const s = makeGame(id, ply); if (!s) return;
+  G = s; history.pushState({ game: 1, n: depth() + 1 }, "", gameHash()); go("games", true);
 }
 /** 某一步的說明，走法名稱放前面 */
 const stepText = (moves, i, best) => `<b>${esc(moves[i].san)}</b>：${linkTerms(plain(describe(moves, i, best)))}`;
 
-/* 每一步的評價：看分析時存好的勝率和引擎首選，雙方都算 */
-const KIND = { best: ["最佳", "是最佳走法"], good: ["很好", "很好"], ok: ["可以", "可以"], slip: ["不精確", "不夠精確"], miss: ["失誤", "是失誤"], blunder: ["嚴重失誤", "是嚴重失誤"] };
-const TONE = { best: "#2f8f5a", good: "#5f9e52", ok: "#8a9a6c", slip: "#c98a1b", miss: "#dd7430", blunder: "#d2452f" };
+/* 每一步的評價：看分析時存好的勝率、引擎首選、次佳走法和開局譜，雙方都算 */
+const KIND = {
+  brill: ["妙手", "是妙手", "棄掉一顆子，而且這樣走才是對的。"],
+  great: ["好棋", "是關鍵好棋", "只有這步好，換別的走法局面就差一截。"],
+  tricky: ["刁鑽", "很刁鑽", "不是最準的走法，但丟給對方一個難題：雙攻、棄子或將死威脅。"],
+  book: ["開局譜", "是開局譜上的走法", "很多人走過、有名字的開局。"],
+  best: ["最佳", "是最佳走法", "跟引擎的首選一樣。"],
+  good: ["很好", "很好", "跟最佳走法幾乎一樣好。"],
+  ok: ["可以", "可以", "還不錯，只虧一點點。"],
+  slip: ["不精確", "不夠精確", "有更好的走法，虧大約半個兵。"],
+  miss: ["失誤", "是失誤", "虧掉大約一個兵，或讓局面明顯變差。"],
+  lost: ["錯過機會", "錯過了機會", "對方走錯或有得賺，但沒有抓到。"],
+  blunder: ["嚴重失誤", "是嚴重失誤", "虧很多，常常直接決定輸贏。"],
+};
+const WEAK = ["slip", "miss", "lost", "blunder"], heavy = k => k === "miss" || k === "lost" || k === "blunder";
 const mineAt = i => G.moves[i - 1].color === G.g.me;
-const lossAt = i => (G.g.wp[i - 1] - G.g.wp[i]) * (mineAt(i) ? 1 : -1);
-const badAt = i => G.g.mistakes.find(z => z.ply === i - 1);
-function kindAt(i) {
-  const m = G.moves[i - 1], bad = badAt(i), loss = lossAt(i);
-  if (bad) return bad.level === "嚴重失誤" ? "blunder" : "miss";
-  if (/#/.test(m.san) || G.g.bm?.[i - 1] === uci(m)) return "best";
-  return loss < .02 ? "good" : loss < .07 ? "ok" : loss < .15 || mineAt(i) ? "slip" : loss < .3 ? "miss" : "blunder";
+/** 第 i 步走完的勝率（你的視角）：背景細算過就用細算的 */
+const wpAt = i => G.g.rv?.wp[i] ?? G.g.wp[i];
+const lossAt = i => (wpAt(i - 1) - wpAt(i)) * (mineAt(i) ? 1 : -1);
+/* 分級用的勝率比顯示的陡一點：Stockfish 的 1 分比一般棋站的 1 分大，照同一盤棋對過 */
+const steep = w => 1 / (1 + Math.exp(-.9 * SCORE(w)));
+/** 走棋方這步虧多少，用來分級。已經大優或大劣時勝率不太動，改看分數掉多少 */
+function costAt(i) {
+  const f = w => mineAt(i) ? w : 1 - w, a = f(wpAt(i - 1)), b = f(wpAt(i)), s = SCORE(a), d = steep(a) - steep(b);
+  return Math.abs(s) < 6 ? Math.max(d, Math.min(.19, (s - SCORE(b)) / 25)) : d;
 }
-const heavy = k => k === "miss" || k === "blunder";
-/** 值得停下來看的一步：任一方的失誤、自己不夠精確的，或對方失誤後抓到機會 */
-const keyAt = i => i > 0 && (heavy(kindAt(i)) || kindAt(i) === "slip" && mineAt(i) || i > 1 && kindAt(i) === "best" && heavy(kindAt(i - 1)));
-const markAt = i => { const k = kindAt(i); return k === "slip" || keyAt(i) ? k : ""; };
-/** 舊的對局沒有存引擎首選：打開時在背景補算一次，存起來下次就有 */
+const badAt = i => G.g.mistakes.find(z => z.ply === i - 1);
+const bmAt = i => G.g.rv?.bm[i - 1] ?? G.g.bm?.[i - 1] ?? "", bestAt = i => bmAt(i) === uci(G.moves[i - 1]);
+function kindAt(i) {
+  const m = G.moves[i - 1], bm = bmAt(i), alt = G.g.rv?.alt[i - 1] || null, sig = `${bm}|${alt}|${G.book?.n}|${wpAt(i - 1)}|${wpAt(i)}|${i > 1 ? wpAt(i - 2) : ""}`, hit = G.kinds[i]; if (hit?.sig === sig) return hit.k;
+  const wa = steep(mineAt(i) ? wpAt(i) : 1 - wpAt(i));
+  const k = rate({ m, prev: G.moves[i - 2], loss: costAt(i), wa, isBest: bestAt(i), alt: alt && alt.map(steep), best: bm && !bestAt(i) ? replay(m.before, [bm])[0] : null, inBook: i <= (G.book?.n || 0), bad: badAt(i), foeSlip: i > 1 && costAt(i - 1) >= .09 });
+  G.kinds[i] = { sig, k }; return k;
+}
+/** 值得停下來看的一步：開局譜走完、任一方的好棋和失誤，或對方失誤後抓到機會 */
+const keyAt = i => i > 0 && (i === G.book?.n || heavy(kindAt(i)) || ["brill", "great", "tricky"].includes(kindAt(i)) || i > 1 && kindAt(i) === "best" && heavy(kindAt(i - 1)) && G.moves[i - 1].to !== G.moves[i - 2].to);
+const markAt = i => keyAt(i) ? kindAt(i) : "";
+/** 開局譜檔案不小，打開回顧才載入 */
+let bookLib; const loadBook = () => bookLib ||= import("./openings.js").then(m => m.book, () => { bookLib = null; return () => ({ n: 0, names: [""] }); });
+const graded = g => !!g.rv?.line;
+/** 打開回顧時在背景把整盤細算一次：每個局面的分數、首選和次佳走法。算完存起來，下次就不用再算 */
 async function fillBest(s) {
-  const g = s.g, n = s.moves.length; if (g.bm?.length > n || s.filling) return;
-  s.filling = true; g.bm ||= [];
+  const g = s.g, n = s.moves.length; if (s.filling || s.book && graded(g)) return;
+  s.filling = true; const live = () => G === s && page === "games";
   try {
-    while (g.bm.length <= n) {
-      if (G !== s || page !== "games") return;
-      const k = g.bm.length, r = await ask(k ? s.moves[k - 1].after : g.start, opts.depth); g.bm[k] = r.pv[0] || "";
-      if (G === s && k < n && !s.line) { const b = $(`.moves [data-act=seek][data-i="${k + 1}"]`); if (b) b.outerHTML = moveBtn(k + 1); }
-      if (G === s && s.sum && (k % 6 === 0 || k === n)) drawSum();
+    s.book ||= (await loadBook())(new Chess().fen() === g.start ? s.moves : []); if (live()) drawGame({ still: true });
+    if (graded(g)) return;
+    const rv = s.rv ||= { wp: [], bm: [], alt: [] }, depth = Math.max(opts.depth, 14);
+    while (rv.wp.length <= n) {
+      if (!live()) return;
+      const k = rv.wp.length, fen = k ? s.moves[k - 1].after : g.start, r = await ask(fen, depth, true), w = winp(r), me = fen.split(" ")[1] === g.me;
+      rv.wp.push(+(me ? w : 1 - w).toFixed(4)); rv.bm.push(r.pv[0] || ""); rv.alt.push(r.second ? [w, winp(r.second)].map(x => +x.toFixed(4)) : 0);
+      if (live() && s.sum) { const e = $(".tally .acc"); if (e) $(".total .busy-text").textContent = `引擎細看中 ${Math.round(k / n * 100)}%`; }
     }
-    await saveGame(user, g);
-  } catch { g.bm = undefined; } finally { s.filling = false; }
+    g.rv = rv; g.bm = undefined;
+    rv.line = {};
+    // 改了一步的分數，隔壁那步可能也變可疑，所以找到沒有為止
+    for (;;) {
+      if (!live()) { g.rv = undefined; return; }
+      const i = s.moves.findIndex((_, k) => !rv.line[k + 1] && !badAt(k + 1) && WEAK.includes(kindAt(k + 1))) + 1; if (!i) break;
+      const m = s.moves[i - 1], me = m.color === g.me, a = await ask(m.before, depth + 2, true), b = await ask(m.after, depth + 2, true); if (!live()) { g.rv = undefined; return; }
+      const wa = winp(a), wb = 1 - winp(b); rv.wp[i - 1] = +(me ? wa : 1 - wa).toFixed(4); rv.wp[i] = +(me ? wb : 1 - wb).toFixed(4); rv.bm[i - 1] = a.pv[0] || ""; if (a.second) rv.alt[i - 1] = [wa, winp(a.second)].map(x => +x.toFixed(4));
+      const cut = x => ({ cp: x.cp, mate: x.mate, pv: x.pv.slice(0, 8) }); rv.line[i] = [cut(a), cut(b)];
+    }
+    G.kinds = []; said.clear(); await saveGame(user, g); if (live() && !scrub) drawGame({ still: true });
+  } catch {} finally { s.filling = false; }
 }
 const studied = new Map(), studyKey = i => G.g.id + ":" + i;
 /** 說明和後續要用的走法，看到那一步才算；可疑的步算深一點 */
@@ -638,10 +684,10 @@ async function study(i) {
   const bad = badAt(i), k = kindAt(i), v = {};
   if (bad) Object.assign(v, { pv: bad.pv, after: bad.ref });
   else {
-    const deep = opts.depth + (["slip", "miss", "blunder"].includes(k) ? 4 : 0);
-    const top = await ask(m.before, deep); v.top = top; v.pv = top.pv.slice(0, 8);
-    if (top.pv[0] === uci(m)) { v.after = v.pv.slice(1); if (deep > opts.depth && s.g.bm) s.g.bm[i - 1] = uci(m); }
-    else { v.next = await ask(m.after, deep); v.after = v.next.pv.slice(0, 8); }
+    const deep = Math.max(opts.depth, 14) + (WEAK.includes(k) ? 2 : 0), kept = s.g.rv?.line?.[i];
+    const top = kept?.[0] || await ask(m.before, deep); v.top = top; v.pv = top.pv.slice(0, 8);
+    if (top.pv[0] === uci(m)) { v.after = v.pv.slice(1); if (s.g.rv && WEAK.includes(k)) s.g.rv.bm[i - 1] = uci(m); }
+    else { v.next = kept?.[1] || await ask(m.after, deep); v.after = v.next.pv.slice(0, 8); }
   }
   studied.set(key, v); return v;
 }
@@ -654,14 +700,32 @@ function whyBad(m, prev, v, bad, mine) {
   if (/^較好的走法是|連續戰術/.test(why)) { const cut = removal(ref); if (cut) { why = `對手${cut.text}。`; threat = true; } }
   // 「一串連續戰術」太籠統，改說關鍵的那一步
   if (/連續戰術/.test(why)) why = !better[0].captured && ref[0] && /可以先|對手從/.test(why) ? `對手接著走 ${ref[0].san}：${describe([m, ...ref], 1, true)}` : "";
+  // 沒有明顯戰術，但走完馬上被賺子
+  if ((!why || /^較好的走法是/.test(why)) && ref[0]?.captured && exchange(m.after, ref[0].to) > 0) { const w = exchange(m.after, ref[0].to), x = `${ref[0].to} 的${NAME[ref[0].captured]}`; why = `對手可以 ${ref[0].san} 吃掉 ${x}${w < VALUE[ref[0].captured] ? "，換完還是有賺" : ""}。${better[0].san} 比較好。`; threat = true; }
   if (!mine) why = why.replace(/對手|你/g, w => w === "你" ? "對手" : "你");
-  return { threat: threat && ref[0], text: !why || /^較好的走法是/.test(why) ? `${better[0].san} 比較好：${describe([prev, ...better].filter(Boolean), prev ? 1 : 0, true)}` : why };
+  return { better: better[0], threat: threat && ref[0], text: !why || /^較好的走法是/.test(why) ? `${better[0].san} 比較好：${describe([prev, ...better].filter(Boolean), prev ? 1 : 0, true)}` : why };
 }
 const said = new Map();
+/** 開局名稱做成按鈕，點了有解釋 */
+const openingLink = i => { const n = G.book?.names[Math.min(i, G.book.n)]; if (!n) return ""; const o = opening(n); return `<button type="button" class="term" data-act="opening" data-i="${Math.min(i, G.book.n)}">${esc(o.zh)}${o.tail ? `（${esc(o.tail)}）` : ""}</button>`; };
+function bookText(i) {
+  const b = G.book; if (!b?.n || i > b.n + 1) return "";
+  if (i === b.n + 1) return b.n > 2 ? "從這步開始離開開局譜。" : "";
+  return b.names[i] && b.names[i] !== b.names[i - 1] ? `這是${openingLink(i)}。` : i === b.n && b.names[i] ? `開局譜到這裡，下的是${openingLink(i)}。` : "";
+}
+const isGoodKind = k => ["brill", "great", "best", "book"].includes(k);
+/** 好棋多說一句：好在哪裡 */
+function praise(k, m, alt) {
+  if (k === "book") return "";
+  const f = m.color === G.g.me ? "你" : "對手";
+  if (k === "brill") { const s = sacrifice(m); return s ? `棄掉 ${s.square} 的${NAME[s.type]}，對方吃了也討不到便宜。` : ""; }
+  if (k === "great" && alt) return alt[1] >= .7 ? `換別的走法，${f}的優勢會少一截。` : alt[0] >= .7 ? `只有這步能讓${f}取得優勢。` : alt[1] < .3 ? `只有這步能讓${f}撐住局面。` : `其他走法都差一截。`;
+  return k === "tricky" ? "這步給對方出了難題。" : "";
+}
 function comment(i) {
-  const m = G.moves[i - 1], k = kindAt(i), v = studied.get(studyKey(i)), bad = badAt(i), weak = ["slip", "miss", "blunder"].includes(k), id = studyKey(i) + k + !!v;
+  const m = G.moves[i - 1], bad = badAt(i), k = kindAt(i), v = studied.get(studyKey(i)) || bad && { pv: bad.pv, after: bad.ref }, weak = WEAK.includes(k), id = studyKey(i) + k + !!v;
   if (said.has(id)) return said.get(id);
-  const o = weak ? v ? whyBad(m, G.moves[i - 2], v, bad, mineAt(i)) : { text: bad?.why || "看一下哪裡不對…" } : { text: describe(G.moves, i - 1, k === "best") };
+  const o = weak ? v ? whyBad(m, G.moves[i - 2], v, bad, mineAt(i)) : { text: bad?.why || "看一下哪裡不對…" } : { text: praise(k, m, (G.g.rv?.alt[i - 1] || null)?.map(steep)) + describe(G.moves, i - 1, isGoodKind(k)) };
   if (weak && !v && /連續戰術|^較好的走法是/.test(o.text)) o.text = "看一下哪裡不對…";
   said.set(id, o); return o;
 }
@@ -670,7 +734,7 @@ function comment(i) {
 function openLine(kind) {
   halt(); const i = G.i, m = G.moves[i - 1], v = m && studied.get(studyKey(i)); if (!v) return;
   const moves = kind === "best" ? replay(m.before, v.pv) : replay(m.after, v.after); if (!moves.length) return;
-  const lead = kind === "best" ? G.moves[i - 2] : m; G.line = { kind, moves, lead, j: 1, wp: G.g.wp[kind === "best" ? i - 1 : i] };
+  const lead = kind === "best" ? G.moves[i - 2] : m; G.line = { kind, moves, lead, j: 1, wp: wpAt(kind === "best" ? i - 1 : i) };
   moveSound(moves[0]); drawGame({ slide: true });
 }
 const seekLine = j => { const L = G.line; if (j < 1) { G.line = null; return drawGame(); } const was = L.j; L.j = Math.min(L.moves.length, j); if (was === L.j) return; moveSound(L.moves[L.j - 1]); drawGame({ slide: was === L.j - 1 }); };
@@ -678,12 +742,12 @@ const seekLine = j => { const L = G.line; if (j < 1) { G.line = null; return dra
 async function tryHere(m, dropped) {
   halt(); const s = G; if (s.sum) return;
   if (!s.line && s.moves[s.i]?.san === m.san) return seek(s.i + 1, dropped);
-  const old = s.line, base = old ? old.moves.slice(0, old.j) : [], L = s.line = { kind: "try", moves: [...base, m], lead: old ? old.lead : s.moves[s.i - 1], j: base.length + 1, wp: old?.wp ?? s.g.wp[s.i], notes: { ...(old?.notes || {}) }, wps: { ...(old?.wps || {}) } }, j = L.j;
+  const old = s.line, base = old ? old.moves.slice(0, old.j) : [], L = s.line = { kind: "try", moves: [...base, m], lead: old ? old.lead : s.moves[s.i - 1], j: base.length + 1, wp: old?.wp ?? wpAt(s.i), notes: { ...(old?.notes || {}) }, wps: { ...(old?.wps || {}) } }, j = L.j;
   delete L.notes[j]; delete L.wps[j]; moveFeel(m); drawGame({ slide: !dropped });
   try {
-    const top = await ask(m.before, opts.depth), next = await ask(m.after, opts.depth), loss = winp(top) + winp(next) - 1, mine = m.color === s.g.me;
-    const k = /#/.test(m.san) || top.pv[0] === uci(m) ? "best" : loss < .02 ? "good" : loss < .07 ? "ok" : loss < .15 ? "slip" : loss < .3 ? "miss" : "blunder", prev = L.moves[j - 2] || L.lead;
-    const w = ["slip", "miss", "blunder"].includes(k) ? whyBad(m, prev, { top, next, pv: top.pv.slice(0, 8), after: next.pv.slice(0, 8) }, null, mine) : { text: describe([prev, m].filter(Boolean), prev ? 1 : 0, k === "best") };
+    const top = await ask(m.before, opts.depth), next = await ask(m.after, opts.depth), loss = steep(winp(top)) - steep(1 - winp(next)), mine = m.color === s.g.me;
+    const k = /#/.test(m.san) || top.pv[0] === uci(m) ? "best" : byLoss(loss), prev = L.moves[j - 2] || L.lead;
+    const w = WEAK.includes(k) ? whyBad(m, prev, { top, next, pv: top.pv.slice(0, 8), after: next.pv.slice(0, 8) }, null, mine) : { text: describe([prev, m].filter(Boolean), prev ? 1 : 0, k === "best") };
     L.notes[j] = { k, ...w }; L.wps[j] = mine ? 1 - winp(next) : winp(next);
   } catch { L.notes[j] = { k: "", text: "引擎沒有回應，再走一次試試。" }; }
   if (G === s && s.line === L && page === "games") drawGame();
@@ -697,19 +761,30 @@ function runTo(to, ms, play) {
   G.to = to; const s = G, step = () => {
     if (G !== s || page !== "games") return;
     if (G.i >= to) { G.timer = 0; G.play = false; return drawGame(); }
-    G.timer = setTimeout(step, ms); G.i++; moveSound(G.moves[G.i - 1]); drawGame({ slide: true, quick: G.i < to && !play });
+    G.i++; moveSound(G.moves[G.i - 1]); if (G.i >= to) { G.timer = 0; G.play = false; return drawGame({ slide: true }); }
+    G.timer = setTimeout(step, ms); drawGame({ slide: true, quick: G.i < to && !play });
   };
   s.timer = setTimeout(step, G.i || play ? 0 : 600);
 }
-/** 回顧的第一站：開局走完的地方，但不會越過第一個失誤 */
-function openAt() { let k = 1; while (k <= 6 && k <= G.moves.length && !keyAt(k)) k++; return k > 2 ? k - 1 : 0; }
 /** 一步一步播到下一個重點；播到一半再按一次就直接到 */
 function toKey() {
   if (G.timer) { const to = G.to; halt(); G.i = to; return drawGame({}); }
-  const k = nextKey(); if (k) runTo(k, Math.max(160, Math.min(520, 7000 / (k - G.i))));
+  const k = nextKey(); if (k) runTo(k, Math.max(260, Math.min(560, 9000 / (k - G.i))));
 }
 /** 從總結點數字進來時（G.only），只在那一類裡面跳 */
-const nextKey = () => { if (G.only) return G.only.list.find(k => k > G.i) || 0; const o = openAt(); if (G.i < o) return o; for (let k = G.i + 1; k <= G.moves.length; k++) if (keyAt(k)) return k; return 0; };
+const nextKey = () => { if (G.only) return G.only.list.find(k => k > G.i) || 0; for (let k = G.i + 1; k <= G.moves.length; k++) if (keyAt(k)) return k; return G.i < G.moves.length ? G.moves.length : 0; };
+
+/* ---------- 棋盤上的箭頭 ----------
+   紅：對手的反擊；橘：這步的用意，或同一格的其他攻守；綠：比較好的走法 */
+function moveView(m, k, say) {
+  if (!say) return { arrows: [] };
+  if (!WEAK.includes(k)) return { arrows: ideaArrows(m, say.text).map(a => [a, ORANGE]) };
+  if (say.threat) { const t = threatArrows(m, say.threat); return { hot: t.hot, arrows: [...t.side.map(a => [a, ORANGE]), [t.main, RED]] }; }
+  return { arrows: say.better ? [[uci(say.better), LIME]] : [] };
+}
+const lineView = (at, note, k) => note ? moveView(at, k, note) : { arrows: G.line.kind === "try" ? [] : ideaArrows(at, describe([G.line.lead, ...G.line.moves].filter(Boolean), (G.line.lead ? 1 : 0) + G.line.j - 1, true)).map(a => [a, ORANGE]) };
+/** 棋局結束時，在兩個國王旁標出勝負 */
+const kings = (fen, win) => new Chess(fen).board().flat().filter(p => p?.type === "k").map(p => [p.square, win === "=" ? "draw" : p.color === win ? "win" : "lose"]);
 
 /* ---------- 畫面 ---------- */
 const SCORE = w => Math.log(Math.max(.001, Math.min(.999, w)) / (1 - Math.max(.001, Math.min(.999, w)))) / .368208;
@@ -732,11 +807,12 @@ function moveRows() {
     h += moveBtn(k + 1);
     if (L && (n % 2 || k === G.moves.length - 1) && (G.i === k + 1 || n % 2 && G.i === k)) h += (n % 2 ? "" : "<span></span>") + alt;
   });
+  if (G.g.result !== "?") h += `<span class="end">${G.g.result === "和" ? "½-½　和局" : `${(G.g.result === "勝") === (G.g.me === "w") ? "1-0" : "0-1"}　${G.g.result === "勝" ? "你贏了" : "你輸了"}`}</span>`;
   return h;
 }
 function graph() {
-  const g = G.g, n = g.wp.length - 1, pts = g.wp.map((w, k) => `${(k / n * 100).toFixed(2)},${(40 - w * 40).toFixed(1)}`).join(" "), [top, low] = g.me === "w" ? ["#25211d", "#f1e7d3"] : ["#f1e7d3", "#25211d"];
-  return `<svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="你的勝率走勢，左右拖可以翻看" style="background:${top}"><polygon points="0,40 ${pts} 100,40" fill="${low}"/><path d="M0 20H100" stroke="#8a8177" vector-effect="non-scaling-stroke"/></svg>${G.moves.map((_, k) => keyAt(k + 1) ? `<u data-i="${k + 1}" title="${esc(G.moves[k].san)} ${KIND[kindAt(k + 1)][1]}" style="left:${(k + 1) / n * 100}%;top:${(1 - g.wp[k + 1]) * 100}%;background:${TONE[kindAt(k + 1)]}"></u>` : "").join("")}`;
+  const g = G.g, n = g.wp.length - 1, pts = g.wp.map((_, k) => [wpAt(k), k]).map(([w, k]) => `${(k / n * 100).toFixed(2)},${(40 - w * 40).toFixed(1)}`).join(" "), [top, low] = g.me === "w" ? ["#25211d", "#f1e7d3"] : ["#f1e7d3", "#25211d"];
+  return `<svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="你的勝率走勢，左右拖可以翻看" style="background:${top}"><polygon points="0,40 ${pts} 100,40" fill="${low}"/><path d="M0 20H100" stroke="#8a8177" vector-effect="non-scaling-stroke"/></svg>${G.moves.map((_, k) => keyAt(k + 1) ? `<u data-i="${k + 1}" title="${esc(G.moves[k].san)} ${KIND[kindAt(k + 1)][1]}" style="left:${(k + 1) / n * 100}%;top:${(1 - wpAt(k + 1)) * 100}%;background:${TONE[kindAt(k + 1)]}"></u>` : "").join("")}`;
 }
 const START = { p: 8, n: 2, b: 2, r: 2, q: 1 }, WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 /** 名字、等級分、吃掉的子和子力差 */
@@ -754,7 +830,8 @@ function drawBar(w, end) {
 const NAV = { first: "M6 5v14M19 5l-8 7 8 7", prev: "M15 5l-7 7 7 7", play: "M8 5l11 7-11 7z", pause: "M8 5v14M16 5v14", next: "M9 5l7 7-7 7", last: "M18 5v14M5 5l8 7-8 7" };
 const navBtn = (act, label, on, ic = act) => `<button class="arrow n-${act}" data-act="${act}" aria-label="${label}" title="${label}"${on ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${NAV[ic]}"/></svg></button>`;
 const LOOK = Object.fromEntries(Object.entries({ why: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>', best: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16 9.5"/>', go: '<path d="M5 12h14M13 6l6 6-6 6"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>' }).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`]));
-const gameExtra = g => `<div class="row more">${PLAY}${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">${ICON.drill}<span>練習這盤失誤</span></button>` : ""}${/^https:\/\//.test(g.url) ? `<a class="btn" href="${esc(g.url)}" target="_blank" rel="noopener">${ICON.game}<span>在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</span></a>` : ""}</div>`;
+const LEGEND = `<button data-act="kinds"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg><span>符號說明</span></button>`;
+const gameExtra = g => `<div class="row more">${PLAY}${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">${ICON.drill}<span>練習這盤失誤</span></button>` : ""}${/^https:\/\//.test(g.url) ? `<a class="btn" href="${esc(g.url)}" target="_blank" rel="noopener">${ICON.game}<span>在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</span></a>` : ""}${LEGEND}</div>`;
 
 function drawGame({ slide, quick } = {}) {
   const { g, moves, i, line: L } = G, page0 = $(".split.rev"); if (!page0) return;
@@ -762,9 +839,10 @@ function drawGame({ slide, quick } = {}) {
   board ||= new Board($("#board"), { orient: g.me, onMove: tryHere });
   fillBest(G);
   const m = moves[i - 1], at = L ? L.moves[L.j - 1] : m, note = L?.notes?.[L.j], k = L ? L.kind === "try" ? note?.k || "" : L.kind === "best" && L.j === 1 ? "best" : "" : m ? kindAt(i) : "";
-  const wp = L ? L.wps?.[L.j] ?? L.wp : g.wp[i], v = m && studied.get(studyKey(i)), say = !L && m && !(quick && ["slip", "miss", "blunder"].includes(k)) ? comment(i) : null;
-  const tint = k === "best" ? "t-best" : heavy(k) ? "t-bad" : "", threat = L ? note?.threat : say?.threat;
-  board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: tint ? { [at.from]: tint, [at.to]: tint } : {}, badge: k && !G.sum ? [at.to, k] : null, from: at && slide ? uci(at) : undefined, arrows: threat && !G.sum ? [[uci(threat), RED]] : [] });
+  const wp = L ? L.wps?.[L.j] ?? L.wp : wpAt(i), v = m && studied.get(studyKey(i)), say = !L && m && !(quick && WEAK.includes(k)) ? comment(i) : null;
+  const tint = k ? "t-" + k : "", view = G.sum || quick && WEAK.includes(k) ? { arrows: [] } : L ? lineView(at, note, k) : m ? moveView(m, k, say) : { arrows: [] };
+  const end = !G.sum && at && (L ? new Chess(at.after).isCheckmate() ? at.color : "" : i === moves.length ? { 勝: g.me, 負: g.me === "w" ? "b" : "w", 和: "=" }[g.result] : "");
+  board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: { ...(tint && !G.sum ? { [at.from]: tint, [at.to]: tint } : at ? { [at.from]: "last", [at.to]: "last" } : {}), ...(view.hot ? { [view.hot]: "t-hot" } : {}) }, badge: k && !G.sum ? [at.to, k] : null, badges: end ? kings(at.after, end) : [], from: at && slide ? uci(at) : undefined, arrows: view.arrows });
   const over = !L && i === moves.length, chip = over && g.result !== "?" ? (g.result === "和" ? "½-½" : (g.result === "勝") === (g.me === "w") ? "1-0" : "0-1") : scoreText(wp), white = over ? 1 : SCORE(g.me === "w" ? wp : 1 - wp) >= 0;
   drawWho(at ? at.after : g.start); drawBar(over ? { 勝: 1, 負: 0, 和: .5 }[g.result] ?? wp : wp, over && g.result !== "?" ? chip : "");
   if (G.sum) return drawSum();
@@ -775,32 +853,36 @@ function drawGame({ slide, quick } = {}) {
   const title = L ? L.kind === "try" ? `${badgeIcon(k)}<span>${esc(at.san)} ${k ? KIND[k][1] : "，引擎看一下…"}</span>` : L.kind === "best" && L.j === 1 ? `${badgeIcon("best")}<span>${esc(at.san)} 是最佳走法</span>` : `<span class="idea">${LOOK.why}</span><span>${L.j === 1 ? "接著走" : "再來"} ${esc(at.san)}</span>`
     : m ? `${badgeIcon(k)}<span>${mineAt(i) ? "" : "對手 "}${esc(m.san)} ${KIND[k][1]}</span>` : `<span>開局，你執${g.color}</span>`;
   const text = L ? L.kind === "try" ? linkTerms(plain(note?.text || "")) : linkTerms(plain(describe(all, all.length - L.moves.length + L.j - 1, true))) + (last && Math.abs(gain) >= 1 ? `走到這裡，${gain > 0 ? "你" : "對手"}多賺 ${Math.abs(gain)} 分。` : "")
-    : m ? (i === openAt() && /\p{L}/u.test(g.opening || "") ? `開局是 ${esc(g.opening)}。` : "") + (say ? linkTerms(plain(say.text)) : "") : "按「下一個」從第一步播到重點，或用下面的按鈕一步一步看。棋盤上的子也可以自己動，試試別的走法。";
-  put(".coach", `<div class="call">${title}<small class="${white ? "w" : "b"}">${chip}</small></div><p class="say">${text}</p><p class="odds">${m && !L ? `你的勝率 ${lossAt(i) > .02 && ["best", "good"].includes(k) ? "" : `${pct(g.wp[i - 1])} → `}<b>${pct(g.wp[i])}</b>` : ""}</p>`);
+    : m ? bookText(i) + (say ? linkTerms(plain(say.text)) : "") : "按「下一個」從第一步播到重點，或用下面的按鈕一步一步看。棋盤上的子也可以自己動，試試別的走法。";
+  put(".coach", `<div class="call">${title}<small class="${white ? "w" : "b"}">${chip}</small></div><p class="say">${text}</p><p class="odds">${m && !L && !over ? `你的勝率 ${lossAt(i) > .02 && ["best", "good"].includes(k) ? "" : `${pct(wpAt(i - 1))} → `}<b>${pct(wpAt(i))}</b>` : ""}</p>`);
   const only = G.only, nth = only ? only.list.indexOf(i) + 1 : 0;
   put("#panel .head h2", only ? `${only.c === g.me ? "你" : "對手"}的「${KIND[only.k][0]}」　${nth ? `${nth} / ${only.list.length}` : `共 ${only.list.length} 步`}` : "對局回顧");
   const nk = nextKey(), b = (act, label, ic, on, cls = "", ex = "") => `<button data-act="${act}"${ex} class="${cls}"${on ? "" : " disabled"}>${LOOK[ic]}<span>${label}</span></button>`;
   if (!quick || !$(".look").innerHTML) put(".look", L ? `${navBtn("prev", "上一步", true)}${navBtn("next", "下一步", !last)}${b("unline", L.kind === "try" ? "回到對局" : "知道了", "ok", true, "primary")}`
-    : `${m ? b("line", "說明", "why", v?.after?.length, "", ` data-k="why"`) : ""}${m && ["ok", "slip", "miss", "blunder"].includes(k) ? b("line", "最佳", "best", v?.pv?.length && v.pv[0] !== uci(m), "", ` data-k="best"`) : ""}${nk ? b("jump", "下一個", "go", true, "primary") : only ? b("back", "回總結", "ok", true, "primary") : i < moves.length ? b("last", "看結局", "go", true, "primary") : g.mistakes.length ? b("filter", "練習失誤", "go", true, "primary", ` data-f="game:${esc(g.id)}"`) : b("back", "完成", "ok", true, "primary")}`);
+    : `${m && i < moves.length ? b("line", "說明", "why", v?.after?.length, "", ` data-k="why"`) : ""}${m && ["good", "ok", "tricky", ...WEAK].includes(k) ? b("line", "最佳", "best", v?.pv?.length && v.pv[0] !== uci(m), "", ` data-k="best"`) : ""}${nk ? b("jump", "下一個", "go", true, WEAK.includes(k) ? "" : "primary") : only ? b("back", "回總結", "ok", true, "primary") : `${b("back", "回總結", "ok", true, g.mistakes.length ? "" : "primary")}${g.mistakes.length ? b("filter", "練習失誤", "go", true, "primary", ` data-f="game:${esc(g.id)}"`) : ""}`}`);
   put(".moves", moveRows().replaceAll(' on"', '"'));
   const box = $(".moves"); box.querySelector(".on")?.classList.remove("on");
   const on = box.querySelector(L ? `[data-act=lseek][data-i="${L.j}"]` : `[data-act=seek][data-i="${i}"]`); on?.classList.add("on");
   if (on) { const p = on.offsetParent === box ? on : on.parentElement, y = p.offsetTop, x = on.offsetLeft; if (y < box.scrollTop + 30 || y + p.offsetHeight > box.scrollTop + box.clientHeight - 30) box.scrollTop = y - box.clientHeight / 2 + 17; box.scrollLeft = x - box.clientWidth / 2 + on.offsetWidth / 2; } else if (!L) box.scrollTo(0, 0);
-  put(".scrub>div", graph()); const now = $(".now"); now.style.left = i / (g.wp.length - 1) * 100 + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - g.wp[i]) * 100 + "%");
+  put(".scrub>div", graph()); const now = $(".now"); now.style.left = i / (g.wp.length - 1) * 100 + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - wpAt(i)) * 100 + "%");
   put(".bar-main", `${navBtn("first", "第一步", L || i > 0)}${navBtn("prev", "上一步", L || i > 0)}${navBtn("play", G.play ? "暫停" : "播放", G.play || !L && i < moves.length, G.play ? "pause" : "play")}${navBtn("next", "下一步", L ? !last : i < moves.length)}${navBtn("last", "最後一步", !L && i < moves.length)}`);
-  syncBar();
+  syncBar(); keepHash();
   if (m && !L && !v && !quick) studySoon();
 }
 /** 總結頁：這盤的重點、雙方精準度、各種棋各走了幾步 */
 function drawSum() {
-  const { g, moves } = G, ready = g.bm?.length > moves.length, n = { w: {}, b: {} }, acc = { w: [], b: [] };
-  moves.forEach((m, k) => { const t = kindAt(k + 1); n[m.color][t] = (n[m.color][t] || 0) + 1; acc[m.color].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-4.354 * Math.max(0, lossAt(k + 1))) - 3.1669))); });
-  const foe = g.me === "w" ? "b" : "w", avg = c => acc[c].length ? (acc[c].reduce((a, b) => a + b, 0) / acc[c].length).toFixed(1) : "–", worst = [...g.mistakes].sort((a, b) => b.drop - a.drop)[0];
-  const talk = worst ? `最關鍵的是第 ${worst.move} 手 <b>${esc(worst.playedSan)}</b>，你的勝率從 ${pct(worst.wb)} 掉到 ${pct(worst.wa)}。` : g.result === "勝" ? "這盤你沒有明顯的失誤，走得很穩。" : "這盤你沒有單一的大失誤，輸贏是慢慢累積出來的。";
-  if (!$("#panel .total")) $("#panel").innerHTML = `<div class="head"><button class="arrow" data-act="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${g.result}　對 ${esc(g.opp)}</h2></div><div class="info total"><div class="coach"><p class="say"></p></div><div class="mini-graph"></div><div class="tally"></div><p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}</p></div><div class="bar-main"><button class="primary" data-act="review">開始回顧</button></div><div class="extra">${gameExtra(g)}</div>`;
-  put(".total .say", talk + (g.mistakes.length > 1 ? `一共有 ${g.mistakes.length} 個失誤值得看。` : "")); put(".mini-graph", graph());
-  put(".tally", `<span></span><b>你</b><span></span><b>對手</b><span>精準度</span><b class="acc">${avg(g.me)}</b><span></span><b class="acc">${avg(foe)}</b>${Object.keys(KIND).map(t => { const wait = !ready && ["best", "good", "ok"].includes(t), num = c => { const k = n[c][t] || 0, who = c === g.me ? "你" : "對手"; return `<button class="k-${t}" data-act="only" data-k="${t}" data-c="${c}" aria-label="看${who}的${KIND[t][0]}，${k} 步"${wait || !k ? " disabled" : ""}>${wait ? "…" : k}</button>`; }; return `<span>${KIND[t][0]}</span>${num(g.me)}${badgeIcon(t) || `<i class="dot"></i>`}${num(foe)}`; }).join("")}`);
-  syncBar();
+  const { g, moves } = G, ready = graded(g), n = { w: {}, b: {} }, acc = { w: [], b: [] }, part = { w: {}, b: {} };
+  moves.forEach((m, k) => { const t = kindAt(k + 1); n[m.color][t] = (n[m.color][t] || 0) + 1; acc[m.color].push(Math.max(0, Math.min(100, 103.1668 * Math.exp(-4.354 * Math.max(0, lossAt(k + 1))) - 3.1669))); (part[m.color][phaseOf(m.before)] ||= []).push(acc[m.color].at(-1)); });
+  const foe = g.me === "w" ? "b" : "w", avg = c => acc[c].length ? (acc[c].reduce((a, b) => a + b, 0) / acc[c].length).toFixed(1) : "–";
+  const slips = moves.map((m, k) => k + 1).filter(k => mineAt(k) && heavy(kindAt(k))).sort((a, b) => costAt(b) - costAt(a)), top = slips[0], num = k => +moves[k - 1].before.split(" ")[5];
+  const talk = top ? `最關鍵的是第 ${num(top)} 手 <b>${esc(moves[top - 1].san)}</b>，你的勝率從 ${pct(wpAt(top - 1))} 變成 ${pct(wpAt(top))}。` : g.result === "負" ? "這盤你沒有單一的大失誤，是慢慢累積輸掉的。" : "這盤你沒有明顯的失誤，走得很穩。";
+  if (!$("#panel .total")) $("#panel").innerHTML = `<div class="head"><button class="arrow" data-act="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${g.result}　對 ${esc(g.opp)}</h2></div><div class="info total"><div class="coach"><p class="say"></p></div><div class="mini-graph"></div><div class="tally"></div><p class="mute busy-text"></p><div class="tally parts"></div><p class="mute from"></p></div><div class="bar-main"><button class="primary" data-act="review">開始回顧</button></div><div class="extra">${gameExtra(g)}</div>`;
+  put(".total .say", talk + (g.mistakes.length ? `有 ${g.mistakes.length} 題可以練習。` : "")); put(".mini-graph", graph());
+  put(".tally", `<span></span><b>你</b><span></span><b>對手</b><span>精準度</span><b class="acc">${avg(g.me)}</b><span></span><b class="acc">${avg(foe)}</b>${Object.keys(KIND).map(t => { const wait = !ready, num = c => { const k = n[c][t] || 0, who = c === g.me ? "你" : "對手"; return `<button class="k-${t}" data-act="only" data-k="${t}" data-c="${c}" aria-label="看${who}的${KIND[t][0]}，${k} 步"${wait || !k ? " disabled" : ""}>${wait ? "…" : k}</button>`; }; return `<button class="name" data-act="kinds" title="${KIND[t][2]}">${KIND[t][0]}</button>${num(g.me)}${badgeIcon(t)}${num(foe)}`; }).join("")}`);
+  const mean = a => a?.length ? a.reduce((x, y) => x + y, 0) / a.length : null, mark = a => { const v = mean(a); return v == null ? `<em>–</em>` : badgeIcon(v >= 95 ? "best" : v >= 88 ? "good" : v >= 78 ? "ok" : v >= 65 ? "slip" : v >= 50 ? "miss" : "blunder"); };
+  $(".busy-text").hidden = ready; put(".from", `${esc(g.date)}，執${g.color}，${G.book?.n ? openingLink(G.book.n) || esc(g.opening) : esc(g.opening)}`);
+  put(".parts", PHASES.map(f => `<span>${f}</span>${mark(part[g.me][f])}<span></span>${mark(part[foe][f])}`).join(""));
+  syncBar(); keepHash();
 }
 /** 停在一步上才算，快速翻頁時不排隊；算完順便先算下一步 */
 let studyTimer;
@@ -975,7 +1057,7 @@ function settings() {
     <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div><p class="err" id="import-note" role="status"></p></div>
     <p class="mute">${NOT_AFFILIATED}<a href="#privacy">隱私權說明</a></p>
     <p class="mute"><a href="https://github.com/ethanh-dev/Rechess/blob/main/LICENSE" target="_blank" rel="noopener">© 2026 Ethan，保留所有權利</a>。下列開源元件依各自授權。</p>
-    <p class="mute">引擎：<a href="licenses/GPL-3.0.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。弱點特訓的題目：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：<a href="licenses/chess.js-BSD-2-Clause.txt">chess.js</a>，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
+    <p class="mute">引擎：<a href="licenses/GPL-3.0.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。弱點特訓的題目：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：<a href="licenses/chess.js-BSD-2-Clause.txt">chess.js</a>，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。開局名稱：<a href="https://github.com/lichess-org/chess-openings">lichess chess-openings</a>，CC0。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
 }
 
 /* ---------- 隱私權說明 ---------- */
@@ -1032,11 +1114,14 @@ let drillFrom = "";
 function go(p, keep) {
   if (p === "games" && !keep) G = null;
   if (p === "drill" && page !== "drill") drillFrom = page === "report" || page === "games" && G ? page : "";
-  if (location.hash !== "#" + p) { history.pushState({ n: depth() + 1 }, "", "#" + p); }
+  if (location.hash.split("/")[0] !== "#" + p || !keep && p === "games" && location.hash !== "#games") { history.pushState({ n: depth() + 1 }, "", "#" + p); }
   else if (!keep && history.state?.game) history.replaceState({ n: depth() }, "");
   page = p; render(); scrollTo(0, 0);
 }
-const route = () => { const p = location.hash.slice(1); page = PAGES[p] && (p !== "play" || P) ? p : "today"; if (page === "games" && !history.state?.game) G = null; render(); scrollTo(0, 0); };
+const route = () => {
+  const [p, id, ply] = location.hash.slice(1).split("/"); page = PAGES[p] && (p !== "play" || P) ? p : "today";
+  if (page === "games") { let key = ""; try { key = decodeURIComponent(id || ""); } catch {} if (!key) G = null; else if (G?.g.id !== key) { G = makeGame(key, ply === undefined ? undefined : +ply); if (G) G.fromSum = true; } }
+  render(); scrollTo(0, 0); };
 addEventListener("popstate", route);
 
 const act = {
@@ -1070,6 +1155,20 @@ const act = {
   only: b => { const { k, c } = b.dataset, list = G.moves.flatMap((m, j) => m.color === c && kindAt(j + 1) === k ? [j + 1] : []); if (!list.length) return; G.sum = false; G.only = { k, c, list }; G.i = list[0] - 1; seek(list[0]); },
   review: () => { G.sum = false; G.i = 0; drawGame(); toKey(); },
   line: b => openLine(b.dataset.k), lseek: b => seekLine(+b.dataset.i), unline: () => { G.line = null; drawGame(); },
+  kinds: () => {
+    const d = document.createElement("dialog"); d.className = "sheet legend"; d.innerHTML = `<h2>評價的意思</h2><dl>${Object.entries(KIND).map(([k, v]) => `<dt>${badgeIcon(k)}${v[0]}</dt><dd>${v[2]}</dd>`).join("")}</dl><h2>箭頭的顏色</h2><dl><dt><i style="background:${RED}"></i>紅色</dt><dd>對手的反擊。</dd><dt><i style="background:${ORANGE}"></i>橘色</dt><dd>這步的用意，或同一格的其他攻擊和保護。</dd><dt><i style="background:${LIME}"></i>綠色</dt><dd>比較好的走法。</dd></dl><button class="plain" data-close>關閉</button>`;
+    d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+    d.addEventListener("close", () => setTimeout(() => d.remove())); document.body.append(d); d.showModal();
+  },
+  opening: b => {
+    const i = +b.dataset.i, o = opening(G.book.names[i]), at = G.moves[i - 1], x0 = G.g.start.split(" ")[1] === "w" ? 0 : 1;
+    // 每一步在做什麼；最後改變名稱的那一步，就是走成這個開局的關鍵
+    let named = i; while (named > 1 && G.book.names[named - 1] === G.book.names[i]) named--;
+    const line = G.moves.slice(0, i).map((m, k) => `<li${k + 1 === named ? ' class="key"' : ""}><b>${(k + x0) % 2 ? `${(k + x0 - 1) / 2 + 1}…` : `${(k + x0) / 2 + 1}.`} ${esc(m.san)}</b>${plain(describe(G.moves, k, true))}</li>`).join(""), d = document.createElement("dialog"); d.className = "sheet about opening";
+    d.innerHTML = `<h2>${esc(o.zh)}<small>${esc(o.en)}</small></h2><div class="demo"></div>${o.notes.map(([n, t]) => `<p>${o.notes.length > 1 ? `<b>${esc(n)}</b>：` : ""}${plain(t)}</p>`).join("")}<ol class="steps">${line}</ol><button class="plain" data-close>關閉</button>`;
+    d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });
+    d.addEventListener("close", () => setTimeout(() => d.remove())); document.body.append(d); new Board(d.querySelector(".demo"), { orient: G.g.me }).set(at.after, { marks: [at.from, at.to] }); d.showModal();
+  },
   term: b => {
     const t = TERMS[b.dataset.t], d = document.createElement("dialog"); d.className = "sheet about"; d.setAttribute("aria-label", t.name);
     d.innerHTML = `<h2>${t.name}<small>${t.en}</small></h2><p>${t.text}</p><div class="demo"></div><button class="plain" data-close>知道了</button>`;
@@ -1122,6 +1221,7 @@ document.addEventListener("keydown", e => {
   const done = page === "drill" && drill?.phase === "done", rev = page === "games" && G;
   if ((done || rev) && e.key === "ArrowLeft") { e.preventDefault(); act.prev(); }
   else if ((done || rev) && e.key === "ArrowRight") { e.preventDefault(); act.next(); }
+  else if (rev && !G.sum && !G.line && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); act[e.key === "ArrowUp" ? "first" : "last"](); }
   else if (e.target.tagName !== "BUTTON" && page === "drill" && drill && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (done) nextQ(); else if (drill.phase === "wrong") act.retry(); }
   else if (e.key === "h" && page === "drill" && drill?.phase === "ask") act.hint();
 });

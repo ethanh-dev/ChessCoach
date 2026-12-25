@@ -110,6 +110,8 @@ th{color:var(--mute);font-weight:400}
 .sq.last{background-image:linear-gradient(rgba(236,200,60,.6) 0 0)}
 .right .sq.last{background-image:linear-gradient(rgba(125,200,130,.68) 0 0)}
 .sq.t-bad{background-image:linear-gradient(rgba(214,72,46,.62) 0 0)}.sq.t-best{background-image:linear-gradient(rgba(96,176,98,.62) 0 0)}
+.sq.t-brill{--t:#179b8c}.sq.t-great{--t:#4a7fb8}.sq.t-tricky{--t:#8a63c9}.sq.t-book{--t:#a5764a}.sq.t-best,.sq.t-good{--t:#7fae4b}.sq.t-ok{--t:#9aa860}.sq.t-slip{--t:#e8b53a}.sq.t-miss{--t:#ea8d45}.sq.t-lost{--t:#df6f66}.sq.t-blunder{--t:#dd5540}.sq.t-hot{--t:#eb9d2c}
+.rev .sq[class*=" t-"]{background-image:linear-gradient(color-mix(in srgb,var(--t) 62%,transparent) 0 0)}
 .sq.sel{background-image:linear-gradient(rgba(47,110,70,.6) 0 0)}
 .sq.ring{box-shadow:inset 0 0 0 4px #1f6b40;background-image:linear-gradient(rgba(47,110,70,.45) 0 0)}
 .sq.check{background-image:radial-gradient(rgba(214,50,30,.95),rgba(214,50,30,0) 72%)}
@@ -395,7 +397,7 @@ th{white-space:nowrap}
 .moves.line>*{flex:0 0 auto}.moves>span,.var>i{display:grid;place-items:center;padding:0 0 0 10px;font-size:13px;font-style:normal;color:var(--mute)}
 .moves button{display:flex!important;align-items:center;justify-content:flex-start;gap:6px;padding:0 9px;min-width:0;white-space:nowrap;color:var(--ink)}.moves .mark{width:18px;height:18px;flex:none}
 .moves.line button.on{background:var(--raise);box-shadow:inset 0 -3px 0 var(--gold);color:var(--ink)}
-.moves .k-slip{color:#f3bf5c}.moves .k-miss{color:#ffab75}.moves .k-blunder{color:#ff9a88}.moves .k-best{color:#9be0b1}
+.k-slip{color:#f3bf5c!important}.k-miss{color:#ffab75!important}.k-lost{color:#ff9f96!important}.k-blunder{color:#ff8f7c!important}.k-best{color:#9be0b1!important}.k-good{color:#a9d69b!important}.k-ok{color:#c5cfae!important}.k-brill{color:#6fdccd!important}.k-great{color:#9cc6f2!important}.k-tricky{color:#c9adf5!important}.k-book{color:#dfb88f!important}
 .var{display:flex}.var>*{flex:none!important}.dot{width:10px;height:10px;border-radius:50%;background:#a79f93;justify-self:center}
 .scrub{flex:none;position:relative;cursor:default;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .scrub>div,.mini-graph{position:relative}.graph{height:64px;pointer-events:none;border-radius:6px}
@@ -408,11 +410,11 @@ th{white-space:nowrap}
 @media(hover:hover){.side .more .btn:hover{background:var(--hover)}}
 /* 總結 */
 .rev .total{flex:1 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}.total p.mute{margin:0}.total .say{min-height:0}.mini-graph{margin:12px 0}
-.tally{display:grid;grid-template-columns:1fr 62px 26px 62px;gap:0 6px;align-items:center;font-size:16px;line-height:1.3;margin-bottom:10px}.tally>*{padding:3px 0;text-align:center}.tally>span{text-align:left;color:var(--mute)}.tally .mark{width:22px;height:28px;justify-self:center}.tally button{min-height:28px;justify-self:center;width:52px;padding:0!important;background:none;border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--edge);text-underline-offset:4px}.tally button:disabled{text-decoration:none}
+.tally{display:grid;grid-template-columns:1fr 62px 26px 62px;gap:0 6px;align-items:center;font-size:16px;line-height:1.3;margin-bottom:10px}.tally>*{padding:3px 0;text-align:center}.tally>span{text-align:left;color:var(--mute)}.tally .mark{width:22px;height:28px;justify-self:center}.tally .name{background:none!important;justify-self:start;justify-content:flex-start;width:auto;color:var(--mute);font-weight:400;font-size:16px!important;text-decoration:none}.tally.parts{border-top:1px solid var(--rule);padding-top:6px}
+.tally button:not(.name){min-height:28px;justify-self:center;width:52px;padding:0!important;background:none;border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--edge);text-underline-offset:4px}.tally button:disabled{text-decoration:none}
 @media(hover:hover){.tally button:hover:not(:disabled){background:var(--raise)}}
-@media(pointer:coarse){.tally button{min-height:40px}}
+@media(pointer:coarse){.tally button{min-height:36px}}
 .tally .acc{background:#faf5ea;color:#2b2520;border-radius:7px;font-size:17px;margin:4px 0 8px}
-.tally .k-slip{color:#f3bf5c}.tally .k-miss{color:#ffab75}.tally .k-blunder{color:#ff9a88}.tally .k-best{color:#9be0b1}.tally .k-good{color:#a9d69b}.tally .k-ok{color:#c5cfae}
 .rev .bar-main .primary{min-height:52px;margin-bottom:4px}
 
 /* 電腦版：棋盤用滿高度，剩下的寬度都給說明欄 */
@@ -422,13 +424,13 @@ th{white-space:nowrap}
  .split .stage{max-width:none}.side{padding:16px 18px}
  .rev{--wh:32px;--bw:calc(var(--h) - 24px - var(--wh)*2 + var(--eb) + var(--eg))}.rev .info{display:block}.rev .side{padding:10px 14px 14px}
 }
-@media(min-width:1181px) and (min-height:700px){.tally button{min-height:32px;font-size:17px}.tally .mark{width:27px;height:32px}.rev .graph{height:80px}.scrub u,.mini-graph u{width:12px;height:12px;margin:-6px}}
+@media(min-width:1181px) and (min-height:700px){.tally button{min-height:29px;font-size:17px}.tally .mark{width:25px;height:29px}.rev .graph{height:80px}.scrub u,.mini-graph u{width:12px;height:12px;margin:-6px}}
 @media(min-width:1440px){.rev .coach .say{min-height:2lh}}
 /* 完整走法表：電腦和橫放平板 */
 @media(min-width:1181px),(min-width:900px) and (min-height:501px) and (orientation:landscape){
  .rev .strip{flex:1 1 0;min-height:70px;height:auto}
  .rev .moves{display:grid;grid-template-columns:42px 1fr 1fr;grid-auto-rows:auto;align-content:start;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;padding:4px 6px 4px 0}
- .rev .moves button{border-radius:7px;min-height:34px}.rev .moves.line button.on{box-shadow:none;background:#faf5ea;color:#2b2520}
+ .rev .moves button{border-radius:7px;min-height:34px}.rev .moves.line button.on{box-shadow:none;background:#faf5ea;color:#2b2520!important}
  .var{grid-column:1/-1;flex-wrap:wrap;margin:2px 0 6px 42px;padding:3px 4px;border-left:3px solid var(--gold);background:var(--panel);border-radius:0 7px 7px 0}.var>i{padding:0 2px 0 6px}.var button{min-height:30px!important;padding:0 7px;font-size:15px}
 }
 @media(min-width:721px) and (max-width:1180px) and (orientation:portrait),(min-width:721px) and (max-width:899px) and (min-height:501px){.rev .stage{max-width:min(620px,calc(var(--h) - 460px))}.rev .strip{order:0;margin:0 0 0}.rev .info{order:0}.rev .strip:empty{display:none}}
@@ -457,3 +459,12 @@ th{white-space:nowrap}
  .rev:not(.sum) .scrub{display:none}.rev .info{flex:1 1 0;overflow:hidden auto}.coach{padding:8px 12px}.coach .call{font-size:16px;min-height:26px;margin:0}.coach .say{font-size:15px;min-height:2lh;line-height:1.45}
  .look{margin:8px 0}.look button{min-height:40px}.look .primary{min-height:38px}.look .arrow{display:none}.focus .rev .strip{margin:0;height:38px}.rev .bar-main .arrow{min-height:40px!important}
 }
+
+.end{grid-column:1/-1;font-weight:700;padding:8px 0 8px 12px!important;place-items:center start!important;color:var(--ink)!important;font-size:15px!important;white-space:nowrap}
+.legend h2{font-size:19px;margin:0 0 8px}.legend dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:0 0 16px;font-size:15px;line-height:1.45}.legend dt{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}.legend dd{margin:0;color:var(--mute);align-self:center}.legend .mark{width:24px;height:24px;flex:none}.legend dt i{width:24px;height:10px;border-radius:3px}
+dialog.legend{max-width:520px;max-height:calc(var(--h) - 24px);overflow:auto}
+.opening h2{font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}.opening{max-height:calc(var(--h) - 16px);overflow:auto}.from .term{font-size:inherit}
+.steps{list-style:none;margin:0 0 6px;padding:0;font-size:14px;line-height:1.5;color:var(--mute)}.steps li{display:grid;grid-template-columns:64px 1fr;gap:8px;padding:4px 8px;margin:0 -8px!important;border-radius:6px}.steps b{color:var(--ink)}.steps .key{background:var(--hover);color:var(--ink)}
+.opening .demo{width:min(100%,300px)!important}
+.opening .demo{margin-bottom:12px!important}
+@media(max-width:720px){.tally button,.tally button:not(.name){min-height:34px}.tally .mark{height:30px}.rev .extra .more button,.rev .extra .more .btn{white-space:normal;font-size:13px;line-height:1.25;padding:6px 1px;text-align:center}}
