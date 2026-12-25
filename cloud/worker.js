@@ -10,7 +10,7 @@
  * 登入流程：網站產生一組隨機 verifier，只把它的雜湊帶過來。登入完成後給網站一次性代碼，
  * 必須同時拿出 verifier 才能換到登入憑證，所以代碼被看到也沒有用。
  */
-const APP = "https://ethanh-dev.github.io/ChessCoach/";
+const APP = "https://ethanh-dev.github.io/Rechess/";
 const DAY = 864e5, SESSION_DAYS = 180, MAX_DOCS = 5000, MAX_BODY = 1_500_000;
 
 const enc = new TextEncoder();
@@ -58,9 +58,9 @@ const PROVIDERS = {
     },
   },
   lichess: {
-    url: (env, p) => "https://lichess.org/oauth?" + new URLSearchParams({ client_id: "ethanh-dev-chesscoach", response_type: "code", redirect_uri: p.redirect, state: p.state, code_challenge: p.challenge, code_challenge_method: "S256" }),
+    url: (env, p) => "https://lichess.org/oauth?" + new URLSearchParams({ client_id: "ethanh-dev-rechess", response_type: "code", redirect_uri: p.redirect, state: p.state, code_challenge: p.challenge, code_challenge_method: "S256" }),
     async who(env, p) {
-      const r = await fetch("https://lichess.org/api/token", { method: "POST", body: new URLSearchParams({ client_id: "ethanh-dev-chesscoach", code: p.code, code_verifier: p.verifier, redirect_uri: p.redirect, grant_type: "authorization_code" }) });
+      const r = await fetch("https://lichess.org/api/token", { method: "POST", body: new URLSearchParams({ client_id: "ethanh-dev-rechess", code: p.code, code_verifier: p.verifier, redirect_uri: p.redirect, grant_type: "authorization_code" }) });
       if (!r.ok) throw new Fail(502, "provider");
       const h = { Authorization: "Bearer " + (await r.json()).access_token }, a = await fetch("https://lichess.org/api/account", { headers: h });
       const me = a.ok ? await a.json() : {};

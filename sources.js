@@ -35,7 +35,7 @@ export const fetchGames = {
 };
 
 /* ---------- lichess 登入：OAuth 2 + PKCE，公開用戶端，不需要伺服器 ---------- */
-const KEY = "cwa:lichess-login", CLIENT = "ethanh-dev-chesscoach";
+const KEY = "cwa:lichess-login", CLIENT = "ethanh-dev-rechess";
 const b64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
 const home = () => location.origin + location.pathname;
