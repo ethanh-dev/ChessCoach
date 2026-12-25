@@ -411,14 +411,16 @@ function panel() {
       <p>${d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${p.played ? plain(p.why) : ""}</p>
       ${lines}
       <div class="extra"><p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
-      <div class="tags">${p.cats.map(c => `<span>${CAT[c][0]}</span>`).join("")}</div>
-      <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">看整盤</button>` : ""}<button data-act="off">別再考這題</button></div></div>`;
+      <p class="kinds"><span>類型</span>${p.cats.map(c => CAT[c][0]).join("、")}</p>
+      <div class="row more">${PLAY}${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply}">${ICON.game}看整盤</button>` : ""}<button data-act="off">${ICON.off}別再考這題</button></div></div>`;
     strip = `<div class="line" role="group" aria-label="後續走法，點一步看棋盤">${sans.map((s, i) => `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}"${v.i === i + 1 ? ` aria-current="step"` : ""}>${esc(s)}</button>`).join("")}</div>`;
     bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}${MORE}<button class="primary" data-act="nextq">下一題</button>`;
   }
   keepScroll(el, () => { el.innerHTML = `${top}<div class="info" data-k="${d.phase}">${body}</div><div class="strip">${strip}</div><div class="row bar-main">${bar}</div>`; });
   syncBar();
 }
+const ICON = Object.fromEntries(Object.entries({ play: '<path d="M7 5l12 7-12 7z"/>', game: '<path d="M4 18l5-7 4 4 7-9"/><path d="M4 21h16"/>', off: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>', drill: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>' }).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`]));
+const PLAY = `<button data-act="playout" title="從這個局面開始跟引擎下">${ICON.play}<span><span class="long">從這裡</span>跟引擎下</span></button>`;
 const MORE = `<button class="arrow dots" data-act="more" aria-label="更多"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>`;
 const stepBtn = (k, on) => `<button class="arrow" data-act="${k}" aria-label="${k === "prev" ? "上一步" : "下一步"}"${on ? "" : " disabled"}><svg viewBox="0 0 24 24"><path d="${k === "prev" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"}"/></svg></button>`;
 /** 重畫面板時保留說明和走法列的捲動位置，並把目前這一步捲進畫面 */
@@ -591,7 +593,7 @@ function drawGame(prev) {
     <div class="scrub"><svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="勝率走勢"><polygon points="0,40 ${pts} 100,40" fill="#ecd2a6"/><path d="M0 20H100" stroke="#8a5a3c" vector-effect="non-scaling-stroke"/>${g.mistakes.map(z => `<path d="M${(z.ply + 1) / n * 100} 0V40" stroke="#c9503a" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg><i class="now" style="left:${x}%"></i></div>
     <p class="mute">你的勝率 <b class="wp">${pct(g.wp[i])}</b>。紅線是失誤，左右拖可以翻看。</p>
     <div class="extra"><p class="mute">${esc(g.date)}，執${g.color}，${esc(g.opening)}${/^https:\/\//.test(g.url) ? `　<a href="${esc(g.url)}" target="_blank" rel="noopener">在 ${/lichess/.test(g.url) ? "lichess" : "chess.com"} 看</a>` : ""}</p>
-    <div class="row more"><button data-act="playout">從這裡跟引擎下</button>${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">練習這盤的失誤</button>` : ""}</div></div></div>
+    <div class="row more">${PLAY}${g.mistakes.length ? `<button data-act="filter" data-f="game:${esc(g.id)}">${ICON.drill}練習這盤失誤</button>` : ""}</div></div></div>
     <div class="strip"><div class="moves line">${list}</div></div>
     <div class="row bar-main">${stepBtn("prev", i > 0)}${stepBtn("next", i < moves.length)}${MORE}<button class="primary" data-act="jump"${g.mistakes.length ? "" : " disabled"}>${g.mistakes.length ? "下一個失誤" : "這盤沒有失誤"}</button></div>`; });
   const on = $(".moves .on"), box = on?.parentElement; if (on) box.scrollTop = on.offsetTop - box.clientHeight / 2;

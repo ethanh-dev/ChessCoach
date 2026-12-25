@@ -134,9 +134,14 @@ th{color:var(--mute);font-weight:400}
 @media(hover:hover){.side:not(#x) .lines button:hover:not(.on){background:var(--hover)}}
 .lines em{font-style:normal;grid-column:2/-1;color:var(--good)}
 .meter{height:6px;border-radius:3px;background:var(--well);overflow:hidden}.meter i{display:block;height:100%;border-radius:3px;background:var(--gold)}.l1 .meter i{background:#c5674e}
-.tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-.tags span{background:var(--raise);border-radius:6px;padding:2px 10px;font-size:13px;color:var(--ink)}
-.more button{font-weight:400;font-size:15px;padding:6px 14px}
+.kinds{font-size:15px;line-height:1.6;margin:0 0 10px}.kinds span{color:var(--mute);margin-right:10px}
+/* 次要動作：同寬、圖示在上、不填色，和主要按鈕分開 */
+.more svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.extra p:last-of-type{margin-bottom:0}
+.side .more{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:14px;padding-top:6px;border-top:1px solid var(--rule);position:sticky;bottom:0;background:var(--panel)}
+.side .more button{flex-direction:column;gap:4px;min-height:56px;padding:6px 2px;background:none;font-weight:500;font-size:14px;line-height:1.3;white-space:nowrap}
+.side .more .long{display:none}
+@media(hover:hover){.side .more button:hover:not(:disabled){background:var(--hover)}}
 .strip{flex:none;height:48px;margin-top:14px}
 .strip .line,.strip .moves{display:flex;height:100%;background:var(--well);border-radius:10px;overflow:auto hidden;scrollbar-width:none;position:relative}
 .strip .line::-webkit-scrollbar{display:none}
@@ -163,9 +168,9 @@ th{color:var(--mute);font-weight:400}
  .cards{columns:2;column-gap:18px}.cards .card{break-inside:avoid}
 }
 /* 棋盤和說明並排：說明欄跟棋盤一樣高 */
-@media(min-width:1181px){.side{contain:size}.day.peek .stage{max-width:min(680px,calc(var(--h) - 120px))}
+@media(min-width:1181px){.side{contain:size}.info{display:flex;flex-direction:column}.info>*{flex:none}.info>.extra{flex:1 0 auto;display:flex;flex-direction:column}.extra .more{margin-top:auto}.day.peek .stage{max-width:min(680px,calc(var(--h) - 120px))}
  .strip .moves{flex-wrap:wrap}
- .side:has(.moves) .strip{height:42%}
+ .side:has(.moves) .strip{height:max(110px,calc(100% - 452px))}
  .side:has(.moves) .moves{display:grid;grid-template-columns:40px 1fr 1fr;grid-auto-rows:34px;overflow:hidden auto;scrollbar-width:thin}
  .side:has(.moves) .moves>*{padding:0 8px}
 }
@@ -314,7 +319,6 @@ nav a{-webkit-touch-callout:none}
  .sub+.primary{width:100%}
  .card.hero>.btn{width:100%;min-height:54px}
  .card.hero .row:not(.bar-main){margin-top:20px}
- .info .more{gap:8px}.info .more button{flex:1 1 auto!important;min-height:44px!important}
  .page:has(>.card.hero:only-child):not(:has(form)){min-height:calc(var(--h) - 130px - var(--st) - var(--sb));display:grid;align-content:center}
 }
 .fields{align-items:end}.fields>:last-child:nth-child(odd):not(:first-child){grid-column:1/-1}
@@ -331,7 +335,7 @@ th{white-space:nowrap}
 }
 .sheet{position:fixed;inset:auto 0 var(--cut,0px);width:100%;max-width:560px;margin:0 auto;border:0;border-radius:18px 18px 0 0;background:var(--panel);color:var(--ink);padding:22px 20px calc(14px + var(--sb))}
 .sheet::backdrop{background:rgba(13,7,5,.66)}
-.sheet p{font-size:15px;margin:0 0 12px}.sheet .tags{margin:0 0 16px}
+.sheet p{font-size:15px;margin:0 0 12px}.sheet .kinds{margin:0 0 16px;color:var(--ink)}.sheet .more button{justify-content:flex-start;padding-inline:18px;gap:12px}
 .sheet .row{display:grid;gap:10px;margin:0}.sheet button{min-height:52px;width:100%;font-weight:700;font-size:17px}.sheet>.plain{margin-top:6px;color:var(--mute)}
 @media(prefers-reduced-motion:no-preference){.sheet[open]{animation:sheet .18s ease-out}}
 @keyframes sheet{from{transform:translateY(40px);opacity:0}}
