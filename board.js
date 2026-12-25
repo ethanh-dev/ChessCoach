@@ -5,7 +5,7 @@ import { NAME } from "./analysis.js";
 export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(190,58,36,.86)";
 const FILES = "abcdefgh";
 /** 走法評價的小圓標，畫在格子右上角 */
-const BADGE = { best: ["#2f8f5a", '<path d="M-.1 0l.07.08L.1-.09" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>'], slip: ["#c98a1b", "?!"], miss: ["#dd7430", "?"], blunder: ["#d2452f", "??"] };
+const BADGE = { best: ["#2f8f5a", '<polygon points="0.000,-0.119 0.032,-0.038 0.119,-0.033 0.052,0.023 0.073,0.107 0.000,0.061 -0.073,0.107 -0.052,0.023 -0.119,-0.033 -0.032,-0.038" fill="#fff" stroke="#fff" stroke-width=".02" stroke-linejoin="round"/>'], good: ["#5f9e52", '<path d="M-.115-.005h.045v.105h-.045zM-.045-.005L.005-.115c.035 0 .045.025.04.05l-.012.045h.06c.025 0 .035.02.03.04l-.02.06c-.005.015-.015.02-.03.02h-.118z" fill="#fff" stroke="#fff" stroke-width=".014" stroke-linejoin="round"/>'], ok: ["#8a9a6c", '<path d="M-.1 0l.07.08L.1-.09" fill="none" stroke="#fff" stroke-width=".055" stroke-linecap="round" stroke-linejoin="round"/>'], slip: ["#c98a1b", "?!"], miss: ["#dd7430", "?"], blunder: ["#d2452f", "??"] };
 const badge = (k, x, y, r = .2) => { const [c, t] = BADGE[k]; return `<g transform="translate(${x} ${y}) scale(${r / .2})"><circle r=".2" fill="${c}" stroke="#fff" stroke-width=".025"/>${t[0] === "<" ? t : `<text y=".09" text-anchor="middle" font-size=".25" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${t}</text>`}</g>`; };
 export const badgeIcon = k => BADGE[k] ? `<svg class="mark" viewBox="-.23 -.23 .46 .46" aria-hidden="true">${badge(k, 0, 0)}</svg>` : "";
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
