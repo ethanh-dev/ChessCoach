@@ -14,14 +14,14 @@ export function sacrifice(m) {
   for (const p of pieces(after)) {
     if (p.color !== m.color || p.type === "k" || p.type === "p") continue;
     // 本來就快被吃掉的子不算棄子
-    if (p.square !== m.to && (!free || exchange(free, p.square) > 0)) continue;
+    if (!before.inCheck() && exchange(free, p.square === m.to ? m.from : p.square) > 0 || p.square !== m.to && !free) continue;
     const lose = exchange(m.after, p.square) - got;
     if (lose >= 2 && (!top || lose > top.lose)) top = { square: p.square, type: p.type, lose };
   }
   return top;
 }
 /** 丟給對方的難題：威脅一步將死、雙攻，或棄子 */
-function trap(m, prev) {
+export function trap(m, prev) {
   if (recapture(m, prev)) return "";
   const c = new Chess(m.after); if (c.isGameOver()) return "";
   if (!c.inCheck()) {
@@ -42,19 +42,22 @@ const SLIP = .06, MISS = .09, BLUNDER = .165;
 /** 沒有其他線索時，只看虧多少 */
 export const byLoss = loss => loss < .02 ? "good" : loss < SLIP ? "ok" : loss < MISS ? "slip" : loss < BLUNDER ? "miss" : "blunder";
 /** m 這步的評價。loss：走棋方掉了多少勝率；wa：走完的勝率；alt：[最佳, 次佳] 的勝率；best：引擎首選那一步 */
-export function grade({ m, prev, loss, wa, isBest, alt, best, inBook, bad, foeSlip }) {
-  if (inBook && !bad && loss < MISS) return "book";
+export function grade({ m, prev, loss, wa, isBest, alt, best, inBook, bad, foeSlip, skipped }) {
+  if (inBook && !bad && loss < BLUNDER) return "book";
+  // 漏掉將死或白吃的大子：就算還是大優，也算錯過機會
+  if (skipped && !isBest && !/#/.test(m.san)) return "lost";
   const near = isBest || loss < .02, win = /#/.test(m.san);
   if (near && !win && !recapture(m, prev)) {
-    if (alt && wa >= .45 && alt[1] < .95 && sacrifice(m)) return "brill";
-    if (alt && (alt[0] - alt[1] >= .2 || alt[0] - alt[1] >= .1 && zone(alt[0]) > zone(alt[1])) && alt[0] >= .3) return "great";
+    if (alt && wa >= .45 && alt[1] < .95 && alt[0] - alt[1] >= .03 && sacrifice(m)) return "brill";
+    const gift = m.captured && m.captured !== "p" && VALUE[m.captured] - exchange(m.after, m.to) >= 3;  // 白吃的子誰都看得到
+    if (alt && !gift && (alt[0] - alt[1] >= .2 || alt[0] - alt[1] >= .1 && zone(alt[0]) > zone(alt[1])) && alt[0] >= .3) return "great";
   }
   if (win || isBest) return "best";
   // 對方剛走錯，自己沒抓到機會，但也沒把局面走壞
   if ((bad || loss >= MISS) && wa >= .4 && (bad?.cats[0]?.startsWith("m:") || foeSlip && wa + loss >= .7)) return "lost";
-  if (bad) return bad.level === "嚴重失誤" || loss >= BLUNDER ? "blunder" : "miss";
+  if (bad) return bad.level === "嚴重失誤" || /^a:(mate|backrank)$/.test(bad.cats[0]) || loss >= BLUNDER ? "blunder" : "miss";
   if (loss < .02) return "good";
-  if (loss < MISS && trap(m, prev) && !(best && trap(best, prev) === trap(m, prev))) return "tricky";
+  if (loss < MISS && wa > .05 && wa < .95 && trap(m, prev) && !(best && trap(best, prev) === trap(m, prev))) return "tricky";
   return loss < SLIP ? "ok" : loss < MISS ? "slip" : loss < BLUNDER ? "miss" : "blunder";
 }
 
@@ -63,7 +66,7 @@ export function ideaArrows(m, text) {
   const after = new Chess(m.after), me = m.color, out = new Set(), t = text.replace(/<[^>]+>/g, "");
   const add = s => { if (s === m.to) return; const by = after.attackers(s, me); const from = by.includes(m.to) ? m.to : by.find(x => !new Chess(m.before).attackers(s, me).includes(x)); if (from) out.add(from + s); };
   for (const x of t.matchAll(/(?:([a-h][1-8]) 的[兵馬象車后王]|[兵馬象車后王]([a-h][1-8])|中心的 ([a-h][1-8])(?: 和 ([a-h][1-8]))?)/g)) for (const s of x.slice(1)) if (s) add(s);
-  if (/吃回來會虧|吃回去也有賺|討得回來/.test(t)) for (const col of ["w", "b"]) for (const s of after.attackers(m.to, col)) if (after.get(s).type !== "k") out.add(s + m.to);
+  if (/占不到便宜|吃回去也有賺|討得回來/.test(t)) for (const col of ["w", "b"]) for (const s of after.attackers(m.to, col)) if (after.get(s).type !== "k") out.add(s + m.to);
   const next = t.match(/接著可以 ([A-Za-z0-9+#=-]+)/);
   if (next && !after.isGameOver() && !after.inCheck()) try { const n = new Chess(pass(m.after)).move(next[1]); out.add(uci(n)); } catch {}
   if (/打開出路/.test(t)) {

@@ -34,6 +34,16 @@ export const fetchGames = {
   },
 };
 
+/** 只抓一盤的棋譜，用來補舊對局缺的計時。抓不到回傳空字串 */
+export async function fetchPgn(g) {
+  try {
+    if (g.src === "lichess") return await (await get(`https://lichess.org/game/export/${g.id.split("/").pop()}?clocks=true`, SITE.lichess, { headers: { Accept: "application/x-chess-pgn" } })).text();
+    if (g.src && g.src !== "chess" || !/^https:\/\/www\.chess\.com\//.test(g.id) || !g.acct) return "";
+    const [y, m] = g.date.split("-");
+    return (await (await get(`https://api.chess.com/pub/player/${encodeURIComponent(g.acct.toLowerCase())}/games/${y}/${m}`, SITE.chess)).json()).games.find(x => x.url === g.id)?.pgn ?? null;
+  } catch { return null; }
+}
+
 /* ---------- lichess 登入：OAuth 2 + PKCE，公開用戶端，不需要伺服器 ---------- */
 const KEY = "cwa:lichess-login", CLIENT = "ethanh-dev-rechess";
 const b64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");

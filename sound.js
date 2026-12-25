@@ -32,13 +32,20 @@ export function render(kind) {
   for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i] * 1.1) * .9;
   return o;
 }
+/** iPhone：預設的音訊類型會被側邊的靜音鍵關掉，要設成 playback 才聽得到（代價是會暫停正在播的音樂） */
+let loud = true;
+export function setLoud(v) { loud = v; try { if (navigator.audioSession) navigator.audioSession.type = v ? "playback" : "ambient"; } catch {} }
+export const hasSilent = !!navigator.audioSession;
 /** iPhone 只准在手指動作裡啟動聲音；來電或切換 App 後也要重新喚醒 */
 export function wake() {
   try {
-    if (!ctx) { if (navigator.audioSession) navigator.audioSession.type = "ambient"; ctx = new AudioContext({ latencyHint: "interactive" }); }
+    if (ctx?.state === "closed") ctx = null;
+    if (!ctx) { setLoud(loud); ctx = new AudioContext({ latencyHint: "interactive" }); bank = {}; }
     if (ctx.state !== "running") ctx.resume().catch(() => {});
   } catch {}
 }
+/** 切到別的 App 再回來，iPhone 的聲音引擎常常顯示正常卻沒有聲音，所以離開時關掉，下次碰螢幕重開 */
+if (hasSilent) document.addEventListener("visibilitychange", () => { if (document.hidden && ctx) { const c = ctx; ctx = null; bank = {}; c.close().catch(() => {}); } });
 export function play(kind, delay = 0) {
   try {
     wake(); if (!ctx) return;

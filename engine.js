@@ -39,5 +39,7 @@ export class Engine {
     this.queue = task.catch(() => {});
     return task;
   }
+  /** 清掉上一盤留下的計算，同一盤每次算出來才會一樣 */
+  fresh() { this.queue = this.queue.then(async () => { await this.ready; this.w.postMessage("ucinewgame"); }).catch(() => {}); }
   stop() { this.w.terminate(); this.dead = "已停止"; this.job?.reject(new Error(this.dead)); this.job = null; }
 }

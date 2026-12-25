@@ -410,11 +410,11 @@ th{white-space:nowrap}
 @media(hover:hover){.side .more .btn:hover{background:var(--hover)}}
 /* 總結 */
 .rev .total{flex:1 1 auto;min-height:0;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}.total p.mute{margin:0}.total .say{min-height:0}.mini-graph{margin:12px 0}
-.tally{display:grid;grid-template-columns:1fr 62px 26px 62px;gap:0 6px;align-items:center;font-size:16px;line-height:1.3;margin-bottom:10px}.tally>*{padding:3px 0;text-align:center}.tally>span{text-align:left;color:var(--mute)}.tally .mark{width:22px;height:28px;justify-self:center}.tally .name{background:none!important;justify-self:start;justify-content:flex-start;width:auto;color:var(--mute);font-weight:400;font-size:16px!important;text-decoration:none}.tally.parts{border-top:1px solid var(--rule);padding-top:6px}
+.tally{display:grid;grid-template-columns:5fr 2fr 2fr 2fr;gap:0;padding-right:8%;align-items:center;font-size:16px;line-height:1.3;margin-bottom:10px}.tally>*{padding:3px 0;text-align:center}.tally>span{text-align:left;color:var(--mute)}.tally .mark{width:22px;height:28px;justify-self:center}.tally .name{background:none!important;justify-self:start;justify-content:flex-start;width:auto;color:var(--mute);font-weight:400;font-size:16px!important;text-decoration:none}.tally.parts{border-top:1px solid var(--rule);padding-top:6px}
 .tally button:not(.name){min-height:28px;justify-self:center;width:52px;padding:0!important;background:none;border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--edge);text-underline-offset:4px}.tally button:disabled{text-decoration:none}
 @media(hover:hover){.tally button:hover:not(:disabled){background:var(--raise)}}
 @media(pointer:coarse){.tally button{min-height:36px}}
-.tally .acc{background:#faf5ea;color:#2b2520;border-radius:7px;font-size:17px;margin:4px 0 8px}
+.tally .acc{justify-self:center;width:min(100%,72px);background:#faf5ea;color:#2b2520;border-radius:7px;font-size:17px;margin:4px 0 8px}
 .rev .bar-main .primary{min-height:52px;margin-bottom:4px}
 
 /* 電腦版：棋盤用滿高度，剩下的寬度都給說明欄 */
@@ -436,23 +436,30 @@ th{white-space:nowrap}
 @media(min-width:721px) and (max-width:1180px) and (orientation:portrait),(min-width:721px) and (max-width:899px) and (min-height:501px){.rev .stage{max-width:min(620px,calc(var(--h) - 460px))}.rev .strip{order:0;margin:0 0 0}.rev .info{order:0}.rev .strip:empty{display:none}}
 @media(min-width:900px) and (max-width:1180px) and (min-height:501px) and (orientation:landscape){.split.rev{grid-template-columns:minmax(0,1fr) 316px}.rev .stage{max-width:calc(var(--h) - 24px - var(--wh)*2 + var(--eb) + var(--eg))}}
 
-/* 手機：說明在上，棋盤在中間，動作和前後鍵同一排 */
+/* 手機直放：勝率條、說明、棋盤、棋譜、動作，由上到下。整塊是一個格線，外面幾層不佔位 */
 @media(max-width:720px) and (min-height:501px){
- .rev{--eb:14px;--eg:4px;--wh:30px}
- .focus .rev:not(.sum){display:grid;grid-template:"info info" 1fr "stage stage" auto "graph graph" auto "strip strip" auto "look nav" auto/minmax(0,1fr) auto}
- .rev .info{grid-area:info;padding:0 12px 4px!important;min-height:0;overflow:hidden auto!important;justify-content:center}.rev .info>:first-child{margin:0!important}
- .rev:not(.sum) .stage{grid-area:stage;width:min(100cqw,calc(100cqh - 330px - var(--sb)))!important}
- .rev .scrub{grid-area:graph;margin:2px 12px 8px}.rev .strip{grid-area:strip;margin:0 12px!important;height:42px}
- .focus .rev .look{grid-area:look;margin:0;padding:10px 0 calc(12px + var(--sb)) 12px;gap:6px}.focus .rev:not(.sum) .bar-main{grid-area:nav;padding:10px 12px calc(12px + var(--sb)) 6px;gap:6px;min-height:0;align-items:flex-start;margin:0}.ebar b{display:none}.look{align-items:flex-start}
- .look .arrow,.rev:not(.sum) :is(.n-first,.n-play,.n-last){display:none}.rev .bar-main .arrow{flex:0 0 46px;min-height:48px}
- .look button{font-size:15px;gap:4px;padding:6px 4px}.look .primary{min-height:44px}.look button:not(.primary){min-height:48px}.look button:not(.primary) svg{display:none}
- .graph{height:38px}.coach{padding:9px 12px}.coach .call{font-size:17px;min-height:28px;margin:0}.coach .say{font-size:15px;line-height:1.5}.focus .rev .info .say{min-height:3lh;margin:0}.focus .rev .info .odds{margin:2px 0 0}
- .who{font-size:14px;padding-right:12px}.caps i{width:19px;height:19px}
+ .rev{--wh:26px;--rest:316px}
+ .focus .rev:not(.sum){display:grid;grid-template:"eb eb eb" auto "info info info" minmax(0,1fr) "foe foe foe" var(--wh) "board board board" auto "me me me" var(--wh) "prev strip next" auto "look look look" auto/44px minmax(0,1fr) 44px}
+ .rev:not(.sum) :is(.stage,.deck),.focus .rev:not(.sum) .bar-main{display:contents}
+ .rev:not(.sum) .scrub,.look .arrow,.rev:not(.sum) :is(.n-first,.n-play,.n-last){display:none}
+ .rev:not(.sum) #board{grid-area:board;width:min(100cqw,calc(100cqh - var(--rest) - var(--sb)));justify-self:center}
+ #who-foe{grid-area:foe}#who-me{grid-area:me}.who{font-size:14px;padding:0 12px}.caps i{width:19px;height:19px}
+ .rev .ebar{grid-area:eb;height:22px;margin:0 12px 6px}
+ .ebar i{inset:0 auto 0 0;width:var(--w);height:100%;transition:width .35s ease-out}.ebar::after{inset:0 auto 0 50%;width:2px;height:auto;margin:0 0 0 -1px}
+ .ebar b{inset:0 8px 0 auto;font-size:12px;line-height:22px}.ebar.up b{inset:0 auto 0 8px}
+ .rev:not(.sum) .info{grid-area:info;display:flex;flex-direction:column;padding:0 12px 4px!important;min-height:0;overflow:hidden auto!important}
+ .focus .rev:not(.sum) .info .coach{margin:auto 0!important}
+ .coach{padding:9px 12px}.coach .call{font-size:17px;min-height:28px;margin:0}.coach .say{font-size:15px;line-height:1.5}.focus .rev .info .say{min-height:2lh;margin:0}.focus .rev .info .odds{margin:2px 0 0}
+ .rev .strip{grid-area:strip;margin:4px 0 0!important;height:42px;min-width:0}
+ .focus .rev:not(.sum) .bar-main .arrow{width:44px;height:42px;min-height:0;flex:none;margin:4px 0 0;padding:0;background:none}.focus .rev .bar-main .n-prev{grid-area:prev}.focus .rev .bar-main .n-next{grid-area:next}
+ .focus .rev .look{grid-area:look;margin:0;padding:8px 12px calc(10px + var(--sb));gap:6px;align-items:stretch}
+ .look button:not(.primary){flex:0 0 auto;width:72px;min-height:50px;flex-direction:column;gap:2px;padding:4px 2px;background:none;font-size:13px;font-weight:500;color:var(--mute)}.look button:not(.primary) svg{width:22px;height:22px;color:var(--ink)}
+ .look .primary{flex:1 1 0;min-width:0;min-height:48px;font-size:17px;margin-bottom:4px}
  #bar .dots{margin:0 -14px 0 0}
  .focus .rev.sum{display:flex}.rev.sum .stage{display:none}.focus .rev.sum .info{flex:1 1 0;padding:4px 16px 12px!important;justify-content:flex-start}.focus .rev.sum .bar-main{padding:12px 16px calc(16px + var(--sb))}.rev.sum .graph{height:72px}.rev.sum .say{min-height:0!important}
  .focus .rev.sum .extra{display:block;order:3;margin:0 16px}.rev.sum .extra .more{background:none}
 }
-@media(max-width:720px) and (min-height:501px) and (max-height:775px){.focus .rev:not(.sum) .scrub{display:none}.rev{--wh:26px}.rev:not(.sum) .stage{width:min(100cqw,calc(100cqh - 268px - var(--sb)))!important}.rev .strip{margin-top:4px!important;height:38px}.focus .rev .info .say{min-height:3lh;font-size:14px}.odds{display:none}}
+@media(max-width:720px) and (min-height:501px) and (max-height:775px){.rev{--wh:24px;--rest:272px}.rev .ebar{height:18px;margin-bottom:4px}.ebar b{line-height:18px}.rev:not(.sum) .strip,.focus .rev:not(.sum) .bar-main .arrow{height:38px;margin-top:2px!important}.focus .rev .look{padding-top:5px}.focus .rev:not(.sum) .info .say{font-size:14px;line-height:1.45}.coach{padding:6px 12px}.focus .rev:not(.sum) .info .odds{display:none}}
 @media(max-width:360px){.coach{padding-block:6px}.rev .info{padding-bottom:0!important}.rev .extra .more button,.rev .extra .more .btn{white-space:normal;font-size:13px}}
 @media(max-height:500px) and (orientation:landscape){
  .rev{--eb:16px;--eg:4px}.rev .who{display:none}.focus .rev .stage{width:calc(var(--h) + 4px);max-width:none}.ebar b{display:none}.focus .rev .side{padding:8px 12px}.rev .head{margin:0 0 4px}.rev .head .arrow{min-height:34px}
@@ -468,3 +475,15 @@ dialog.legend{max-width:520px;max-height:calc(var(--h) - 24px);overflow:auto}
 .opening .demo{width:min(100%,300px)!important}
 .opening .demo{margin-bottom:12px!important}
 @media(max-width:720px){.tally button,.tally button:not(.name){min-height:34px}.tally .mark{height:30px}.rev .extra .more button,.rev .extra .more .btn{white-space:normal;font-size:13px;line-height:1.25;padding:6px 1px;text-align:center}}
+@media(min-width:1181px) and (min-height:700px) and (max-height:860px){.rev.sum .graph{height:60px}.rev.sum .mini-graph{margin:10px 0 6px}.rev.sum .tally button,.rev.sum .tally button:not(.name){min-height:24px;font-size:16px}.rev.sum .tally .mark{width:22px;height:24px}.rev.sum .tally .acc{margin:0 0 4px}}
+@media(min-width:721px) and (max-width:1420px){.rev.sum .extra .more :is(button,.btn){white-space:normal;font-size:13px;text-align:center}}
+@media(max-width:720px){.focus .lines:has(button:nth-child(3)) button>span:first-child{white-space:normal}.focus .lines:has(button:nth-child(3)) button>span:first-child b{display:block}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sheet h2:focus{outline:0}
+.opening .demo+p{margin-top:14px}
+@media(max-width:720px) and (max-height:820px),(max-height:500px) and (orientation:landscape){.focus .info[data-k=done] .say{font-size:14.5px;line-height:1.4;margin-bottom:2px}.focus .info[data-k=done] .verdict{font-size:20px;line-height:1.3;margin:0}}
+.who time{margin-left:auto;flex:none;min-width:64px;text-align:right;padding:1px 9px;border-radius:6px;background:var(--panel);color:var(--mute);font-weight:700;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums}.who time.on{background:#faf5ea;color:#2b2520}.who:has(time) .caps{min-width:0;overflow:hidden}.odds span{margin-left:12px}
+.rev.sum .head .dots{display:none}
+@media(max-height:500px) and (orientation:landscape){.rev.sum .head .dots{display:grid;margin-left:auto}.rev.sum .graph{height:40px}.rev.sum .mini-graph{margin:8px 0 4px}.rev.sum .tally button,.rev.sum .tally button:not(.name){min-height:26px}.rev.sum .tally .mark{height:26px}.rev.sum .tally .acc{margin:0 0 4px}}
+@media(min-width:1181px) and (min-height:700px) and (max-height:760px){.rev.sum .graph{height:46px}.rev.sum .mini-graph{margin:8px 0 2px}.rev.sum .total .say{font-size:15px;line-height:1.45}.rev.sum .coach{padding:8px 12px}.rev.sum .tally button,.rev.sum .tally button:not(.name){min-height:23px}.rev.sum .tally>*{padding:2px 0}.rev.sum .tally .acc{padding:1px 0}}
+@media(max-width:720px) and (min-height:501px) and (max-height:900px){.rev.sum .graph{height:52px}.rev.sum .mini-graph{margin:9px 0 6px}.rev.sum .tally button,.rev.sum .tally button:not(.name){min-height:28px}.rev.sum .tally .mark{height:26px}.rev.sum .tally>*{padding-block:2px}.rev.sum .tally .acc{margin:2px 0 4px}}

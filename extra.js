@@ -1,6 +1,6 @@
 // 威脅掃描、開局老毛病、lichess 同類題、複習間隔
 import { Chess } from "./chess.js";
-import { exchange, replay, uci } from "./analysis.js";
+import { exchange, replay, uci, VALUE } from "./analysis.js";
 
 /* ---------- 複習間隔：依對錯、速度、提示調整 ---------- */
 export const intervalOf = c => c ? c.iv ?? [0, 1, 3, 7, 14, 30, 60][c.box || 0] : 0;
@@ -27,9 +27,11 @@ function pass(fen) {
 /** mode "mine"：我哪些子會被吃虧地吃掉；"foe"：我能賺到對手哪些子 */
 export function targets(fen, mode) {
   const f = mode === "mine" ? pass(fen) : fen; if (!f) return null;
-  const c = new Chess(f), hit = c.turn(), out = [];
+  const c = new Chess(f), out = [];
   for (const m of c.moves({ verbose: true })) if (m.captured && !m.flags.includes("e") && !out.includes(m.to) && exchange(f, m.to) > 0) out.push(m.to);
-  return { squares: out, from: Object.fromEntries(out.map(s => [s, c.attackers(s, hit)])) };
+  // 箭頭畫吃完賺最多的那顆子，一樣多就用比較小的子
+  const best = s => c.moves({ verbose: true }).filter(m => m.to === s && m.captured).map(m => [m.from, VALUE[m.captured] - exchange(m.after, s), VALUE[m.piece]]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0][0];
+  return { squares: out, from: Object.fromEntries(out.map(s => [s, best(s)])) };
 }
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
 /**
