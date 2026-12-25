@@ -370,6 +370,6 @@ export async function analyzeGame(engine, pgn, user, depth, tclass) {
     color: me === "w" ? "白" : "黑", me, tclass, opening: openingName(h), opp: (me === "w" ? h.Black : h.White) || "?",
     oppElo: +(me === "w" ? h.BlackElo : h.WhiteElo) || null, elo: +(me === "w" ? h.WhiteElo : h.BlackElo) || null,
     result: res === "1/2-1/2" ? "和" : res === (me === "w" ? "1-0" : "0-1") ? "勝" : /^(1-0|0-1)$/.test(res) ? "負" : "?",
-    moves: myMoves, hadWin: Math.max(...wp.slice(0, -1)) >= .8, start: moves[0].before, uci: moves.map(uci), wp, stats, mistakes, depth,
+    moves: myMoves, hadWin: Math.max(...wp.slice(0, -1)) >= .8, start: moves[0].before, uci: moves.map(uci), wp, bm: evals.map(e => e.pv[0] || ""), stats, mistakes, depth,
   };
 }
