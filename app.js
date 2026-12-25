@@ -658,6 +658,21 @@ async function playMove(m, dropped) {
 let installEvent = null;
 const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), mobile = ios || /Android/.test(navigator.userAgent);
+// iOS 安裝版的 100vh 會多算狀態列，底部按鈕會被切掉，所以改用量到的高度
+function fitHeight() {
+  if (!installed()) return;
+  let h = Math.min(innerHeight, document.documentElement.clientHeight || innerHeight);
+  if (ios && innerHeight > innerWidth && h >= screen.height) { // 狀態列不透明時，頁面不可能和螢幕一樣高
+    const t = document.createElement("i"); t.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top,0px)"; document.body.append(t);
+    if (!t.offsetHeight) h = screen.height - (screen.height >= 812 ? 62 : 20);
+    t.remove();
+  }
+  document.documentElement.style.setProperty("--h", h + "px");
+  document.documentElement.style.setProperty("--cut", Math.max(0, document.documentElement.clientHeight - h) + "px");
+}
+fitHeight();
+for (const e of ["resize", "orientationchange", "pageshow"]) addEventListener(e, () => { fitHeight(); setTimeout(fitHeight, 300); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { fitHeight(); setTimeout(fitHeight, 300); } });
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvent = e; if (page === "today" || page === "settings") render(); });
 addEventListener("appinstalled", () => { installEvent = null; render(); });
 function installCard(always) {
