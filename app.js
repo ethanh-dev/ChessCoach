@@ -712,7 +712,8 @@ const keyAt = i => i > 0 && (i === G.book?.n || heavy(kindAt(i)) || ["brill", "g
 const markAt = i => keyAt(i) || kindAt(i) === "book" ? kindAt(i) : "";
 /** 開局譜檔案不小，打開回顧才載入 */
 let bookLib; const loadBook = () => bookLib ||= import("./openings.js").then(m => m.book, () => { bookLib = null; return () => ({ n: 0, names: [""] }); });
-const graded = g => !!g.rv?.line && !g.rv.busy, partial = new WeakMap();  // 算到一半離開，下次接著算
+/** 細算的規則改過就把 FINE 加一，舊的結果會在打開時重算 */
+const FINE = 2, graded = g => !!g.rv?.line && !g.rv.busy && g.rv.v === FINE, partial = new WeakMap();  // 算到一半離開，下次接著算
 /** 打開回顧時在背景把整盤細算一次：每個局面的分數、首選和次佳走法。算完存起來，下次就不用再算 */
 async function fillBest(s) {
   const g = s.g, n = s.moves.length; if (s.filling || s.book && graded(g)) return;
@@ -720,7 +721,7 @@ async function fillBest(s) {
   try {
     s.book ||= (await loadBook())(new Chess().fen() === g.start ? s.moves : []); if (live()) drawGame({ still: true });
     if (graded(g)) return;
-    const rv = s.rv = g.rv?.busy ? g.rv : partial.get(g) || { wp: [], bm: [], alt: [], busy: 1 }, depth = Math.max(opts.depth, 14); partial.set(g, rv); if (!rv.wp.length) judge?.fresh();
+    const rv = s.rv = g.rv?.busy && g.rv.v === FINE ? g.rv : partial.get(g) || { wp: [], bm: [], alt: [], busy: 1, v: FINE }, depth = Math.max(opts.depth, 14); partial.set(g, rv); if (!rv.wp.length) judge?.fresh();
     while (rv.wp.length <= n) {
       if (!live()) return;
       const k = rv.wp.length, fen = k ? s.moves[k - 1].after : g.start, r = plainer(fen, await ask(fen, depth, true)), w = winp(r), me = fen.split(" ")[1] === g.me;
