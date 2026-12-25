@@ -24,7 +24,8 @@ export class Board {
   }
   /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫) */
   set(fen, opts = {}) {
-    this.fen = fen; this.chess = new Chess(fen); this.opts = opts; this.sel = null; this.held = null; this.promo.hidden = true;
+    const same = fen === this.fen && opts.movable && !opts.from;  // 只是更新旁邊的說明時，選到一半的子不要被取消
+    this.fen = fen; this.chess = new Chess(fen); this.opts = opts; if (!same) { this.sel = null; this.held = null; this.promo.hidden = true; }
     this.render();
     if (opts.from && !calm.matches) {
       const [a, b] = [opts.from.slice(0, 2), opts.from.slice(2, 4)].map(s => this.xy(s));

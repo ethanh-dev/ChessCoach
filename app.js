@@ -188,7 +188,9 @@ function plan(extra = 0) {
   const room = extra || (filter ? opts.daily : Math.max(0, opts.daily - (s.log[t] || 0) - due.length));
   return [...due, ...fresh.slice(0, room)];
 }
-function startDrill(f = "", extra = 0) { setName = ""; filter = f; queue = plan(extra); total = queue.length; drill = null; go("drill"); }
+function startDrill(f = "", extra = 0) { setName = ""; filter = f; queue = plan(extra);
+  if (f && !queue.length && !extra) queue = puzzles().filter(m => match(m)).slice(0, opts.daily);  // 今天都練過了，還是可以再練
+  total = queue.length; drill = null; go("drill"); }
 
 /* ---------- 今天 ---------- */
 const topCats = (list = allMistakes()) => { const c = new Map(); for (const m of list) c.set(m.cats[0], (c.get(m.cats[0]) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]); };
@@ -255,7 +257,8 @@ function ratePuzzle(rating, score) {
 async function startFresh(btn) {
   const left = local.get("cwa3:fresh", null);
   if (left?.day === day() && left.list.length) return openFresh(left);
-  const el = $("#busy"), tag = btn?.querySelector("span:last-child"), old = tag?.textContent; if (el) { el.textContent = "正在抓題目…"; el.classList.remove("err"); } if (tag) tag.textContent = "抓題中…";
+  if (startFresh.on) return; startFresh.on = true;
+  const el = $("#busy"), tag = btn?.querySelector(".n"), old = tag?.textContent; if (el) { el.textContent = "正在抓題目…"; el.classList.remove("err"); } if (tag) tag.textContent = "抓題中…";
   try {
     const seen = new Set(local.get("cwa3:seen", [])), mine = puzzleRating(), focus = focusCat(), L = ["easiest", "easier", "normal", "harder", "hardest"], lv = Math.max(0, Math.min(4, Math.round((mine - 900) / 300)));
     const near = lv ? lv - 1 : 1, others = [...new Set(topCats(recentMistakes()).map(c => angleOf(c[0])))].filter(a => a !== angleOf(focus));
@@ -269,6 +272,7 @@ async function startFresh(btn) {
     const f = { day: day(), topic: topicOf(focus), n: pick.length, old: pick.some(p => seen.has(p.id)), list: pick }; local.set("cwa3:fresh", f);
     if (page === "today") openFresh(f);
   } catch (err) { if (tag) tag.textContent = old; if (el) { el.textContent = err.message; el.classList.add("err"); } }
+  finally { startFresh.on = false; }
 }
 function openFresh(f) { filter = ""; setName = "弱點特訓"; queue = [...f.list]; total = f.n; drill = null; go("drill"); }
 /** 做完一題（不管對錯）就從今天這組拿掉，並記成看過 */
@@ -372,7 +376,7 @@ function drillPage() {
     if (setName === "弱點特訓") markDay("fresh");
     const s = progress(), left = setName ? 0 : puzzles().filter(m => match(m) && !s.cards[m.fen]).length;
     return `<div class="page"><div class="card hero"><h1>${setName ? setName + "完成" : filter ? "這個範圍練完了" : "失誤複習完成"}</h1><p>${left ? `還有 ${left} 題新的。` : "答得又快又對的題目會隔比較久，常錯的會更早再考。"}</p>
-      <div class="row">${left ? `<button class="primary" data-act="more">再練 10 題</button>` : ""}<a class="btn ${left ? "" : "primary"}" href="#today">回今天的訓練</a></div>${setName ? "" : filterBox()}</div></div>`;
+      <div class="row">${left ? `<button class="primary" data-act="again">再練 10 題</button>` : ""}<a class="btn ${left ? "" : "primary"}" href="#today">回今天的訓練</a></div>${setName ? "" : filterBox()}</div></div>`;
   }
   return boardPage;
 }
@@ -414,7 +418,7 @@ function panel() {
     const win = [p.played ? p.wb : null, p.played ? p.wa : null], san = [p.bestSan, p.playedSan];
     const lines = v.lines.length < 2 ? "" : `<div class="lines">${v.lines.map((l, i) => { const k = l.name === "正解" ? 0 : l.name === "你剛才走的" ? 2 : 1, w = win[k];
       return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", p.ext ? "常走" : "當時", "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${w * 100}%"></i></i><span class="num">${pct(w)}</span>`}</button>`; }).join("")}</div>`;
-    const again = d.failed || d.gave ? "等一下再考" : card?.due ? `${dueText(card.due)}再考` : "";
+    const again = d.again ? "等一下再考" : card?.due ? `${dueText(card.due)}再考` : "";
     body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
       <p>${d.goodSan && d.goodSan !== p.bestSan ? `${esc(d.goodSan)} 也很好，引擎首選是 ${esc(p.bestSan)}。` : ""}${p.played ? plain(p.why) : ""}</p>
       ${lines}
@@ -447,7 +451,7 @@ function grade(ok) {
   d.graded = true; train(p.cats);
   const s = progress(), secs = (Date.now() - d.t0) / 1000;
   if (p.ext === "lichess" && setName) ratePuzzle(p.rating, !ok ? 0 : d.hint > 1 ? .5 : 1);
-  if (p.ext && !ok) { const x = extras(); x[p.fen] = { ...p, retry: undefined }; local.set(xkey(), x); }
+  if (p.ext && !ok) { const x = extras(); x[p.fen] = { ...p, retry: undefined, again: undefined }; local.set(xkey(), x); }
   if (p.ext === "lichess" && ok && !extras()[p.fen]) return;
   if (ok && s.cards[p.fen]?.due > day()) return;  // 還沒到期就練，答對不延長間隔
   if (!s.cards[p.fen]) s.log = { [day()]: (s.log[day()] || 0) + 1 };
@@ -495,7 +499,8 @@ function finish(found) {
   grade(found && !d.failed);
   if (found && !d.failed) beep("ok");
   queue.shift(); doneFresh(p);
-  if (d.failed || d.gave) queue.push({ ...p, retry: true });
+  d.again = (d.failed || d.gave) && (p.again || 0) < 2;  // 同一輪最多再考兩次，之後留給明天
+  if (d.again) queue.push({ ...p, retry: true, again: (p.again || 0) + 1 });
   const lines = [{ name: "正解", moves: p.pv }, ...(p.played ? [{ name: p.ext ? "你常走的" : "你當時走的", moves: [p.played, ...p.ref] }] : [])];
   if (d.mine && d.mine.u !== p.best) lines.push({ name: "你剛才走的", moves: [d.mine.u, ...d.mine.pv] });
   d.phase = "done"; d.view = { lines, tab: 0, i: found && !(d.mine && d.mine.u !== p.best) ? p.line.length : 0 };
@@ -584,7 +589,7 @@ function gamesPage() {
 }
 function openGame(id, ply) {
   const g = games.find(x => x.id === id); if (!g) return;
-  G = { g, moves: replay(g.start, g.uci), i: ply ?? g.mistakes[0]?.ply ?? 0 }; history.pushState({ game: 1 }, "", "#games"); go("games", true);
+  G = { g, moves: replay(g.start, g.uci), i: ply ?? g.mistakes[0]?.ply ?? 0 }; history.pushState({ game: 1, n: depth() + 1 }, "", "#games"); go("games", true);
 }
 function drawGame(prev) {
   const { g, moves, i } = G, m = moves[i - 1], bad = g.mistakes.find(x => x.ply === i), was = g.mistakes.find(x => x.ply === i - 1);
@@ -632,9 +637,9 @@ function drawPlay(from) {
   if (!P || !$("#board")) return;
   const c = new Chess(playFen()), over = c.isGameOver(), mine = c.turn() === P.me, last = P.moves.at(-1);
   if (!board) board = new Board($("#board"), { orient: P.me, onMove: playMove });
-  board.set(c.fen(), { movable: mine && !over && !P.busy, marks: last ? [last.from, last.to] : [], from });
+  board.set(c.fen(), { movable: mine && !over, marks: last ? [last.from, last.to] : [], from });
   $("#panel").innerHTML = `<div class="head"><h2>${P.goal ? "把它贏下來" : "從這裡跟引擎下"}</h2><button class="plain" data-act="endplay">結束</button></div>
-    <div class="info" data-k="play"><div class="turn">${over ? (c.isCheckmate() ? (mine ? "被將死了" : "你贏了") : c.isStalemate() ? "逼和，優勢沒了" : "和棋") : mine && !P.busy || !P.slow ? "輪到你走" : "引擎思考中…"}</div>
+    <div class="info" data-k="play"><div class="turn">${over ? (c.isCheckmate() ? (mine ? "被將死了" : "你贏了") : c.isStalemate() ? "逼和，優勢沒了" : "和棋") : mine || !P.slow ? "輪到你走" : "引擎思考中…"}</div>
     ${P.wp == null ? "" : `<p class="mute" style="margin:0">你的勝率 ${pct(P.wp)}</p><div class="evalbar"><div style="width:${P.wp * 100}%"></div></div>`}
     <p>${esc(P.msg || (P.goal && !P.moves.length ? "你原本佔優勢。這次一路下到將死對手，走錯可以悔棋。" : ""))}</p></div>
     <div class="strip"><div class="line" aria-label="走過的棋">${P.moves.map(m => `<span>${esc(m.san)}</span>`).join("")}</div></div>
@@ -755,7 +760,7 @@ function settings() {
     <div class="card"><h2>連結的帳號</h2>
       <form data-form="accounts" class="stack"><label>Lichess 名稱<input name="lichess" value="${esc(accounts.lichess)}" placeholder="例如 drnykterstein" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label>Chess.com 名稱<input name="chess" value="${esc(accounts.chess)}" placeholder="例如 hikaru" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <p class="mute">可以只填一個。清空再儲存，就會中斷那個帳號。只讀公開對局。</p>
-        <button class="primary"${job ? " disabled" : ""}>儲存並同步</button></form>
+        <button class="primary"${job ? " disabled" : ""}>儲存並同步</button><p class="mute sync-text${noteBad ? " err" : ""}" role="status">${esc(note)}</p></form>
       <h2 style="margin-top:28px">登入方式</h2>
       ${cloudOn ? cloudMethods() : lichessMethod()}
       <p class="mute" style="margin:10px 0 0">Chess.com 沒有開放給個人網站的登入，填名稱就可以。</p></div>
@@ -769,7 +774,7 @@ function settings() {
       <details><summary>改用 PGN 檔的內容</summary><form data-form="pgn"><label>你在棋譜裡的名稱<input name="user" value="${esc(accounts.chess || accounts.lichess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><label style="margin-top:10px">棋譜<textarea name="pgn" rows="5" required></textarea></label><div class="row"><button${job ? " disabled" : ""}>分析棋譜</button></div></form></details></div>
     <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>走棋時震動</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p></div>
     ${installCard(true)}
-    <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div></div>
+    <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div><p class="err" id="import-note" role="status"></p></div>
     <p class="mute">引擎：<a href="LICENSE.txt">Stockfish.js，GPL-3.0</a>，<a href="https://github.com/nmrugg/stockfish.js">原始碼</a>。弱點特訓的題目：<a href="https://lichess.org/training">lichess</a> 公開題庫，CC0。棋規：chess.js，BSD-2-Clause。棋子：cburnett，Colin M.L. Burnett，GPLv2+，已改色。標題字型：<a href="fonts/OFL.txt">霞鶩文楷 TC</a>，SIL OFL 1.1。</p></div>`;
 }
 
@@ -799,10 +804,14 @@ function badge() {
   const s = progress(), n = puzzles().filter(p => s.cards[p.fen]?.due <= day()).length;
   (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
+/** 在站內走了幾層。有上一層就真的返回，剛打開的頁面才改去指定的地方 */
+const depth = () => history.state?.n || 0, goBack = p => depth() ? history.back() : go(p, true);
+let drillFrom = "";
 function go(p, keep) {
   if (p === "games" && !keep) G = null;
-  if (location.hash !== "#" + p) { history.pushState(null, "", "#" + p); }
-  else if (!keep && history.state?.game) history.replaceState(null, "");
+  if (p === "drill" && page !== "drill") drillFrom = page === "report" || page === "games" && G ? page : "";
+  if (location.hash !== "#" + p) { history.pushState({ n: depth() + 1 }, "", "#" + p); }
+  else if (!keep && history.state?.game) history.replaceState({ n: depth() }, "");
   page = p; render(); scrollTo(0, 0);
 }
 const route = () => { const p = location.hash.slice(1); page = PAGES[p] && (p !== "play" || P) ? p : "today"; if (page === "games" && !history.state?.game) G = null; render(); scrollTo(0, 0); };
@@ -810,13 +819,13 @@ addEventListener("popstate", route);
 
 const act = {
   drill: () => { if (drill?.phase === "done") drill = null; if (filter || setName) startDrill(); else go("drill"); },
-  more: () => startDrill(filter, 10),
+  again: () => startDrill(filter, 10),
   filter: b => startDrill(b.dataset.f),
   sync: () => sync(), stop: () => { if (job) { job.stopped = true; job.engines.forEach(e => e.stop()); } },
   open: b => openGame(b.dataset.id, b.dataset.ply ? +b.dataset.ply : undefined),
   scan: startScan, "scan-check": checkScan, "scan-next": nextScan, fresh: startFresh, leaks: startLeaks,
   convert: b => { const g = games.find(x => x.id === b.dataset.id), m = g.mistakes.find(x => x.ply === +b.dataset.ply); startPlay(m.fen, g.me, "report", true); },
-  "bar-back": () => page === "play" ? act.endplay() : page === "games" ? go("games") : go("today"),
+  "bar-back": () => page === "play" ? act.endplay() : page === "games" ? act.back() : page === "drill" && drillFrom ? goBack("today") : go("today"),
   install: async () => { const e = installEvent; installEvent = null; await e.prompt(); render(); },
   "no-install": () => { local.set("cwa3:noinstall", day()); render(); },
   more: () => {
@@ -833,10 +842,10 @@ const act = {
   tab: b => stepLine(0, +b.dataset.i), ply: b => stepLine(+b.dataset.i),
   prev: () => page === "games" ? seek(G.i - 1) : stepLine(drill.view.i - 1),
   next: () => page === "games" ? seek(G.i + 1) : stepLine(drill.view.i + 1),
-  seek: b => seek(+b.dataset.i), back: () => go("games"),
+  seek: b => seek(+b.dataset.i), back: () => G && depth() ? history.back() : go("games"),
   jump: () => { const n = G.g.mistakes.find(m => m.ply > G.i) || G.g.mistakes[0]; seek(n.ply); },
   playout: () => page === "games" ? startPlay(G.moves[G.i - 1]?.after || G.g.start, G.g.me, "games") : startPlay(drill.p.fen, drill.p.fen.split(" ")[1], "drill"),
-  endplay: () => { const b = P.back; P = null; go(b, true); },
+  endplay: () => { const b = P.back; P = null; goBack(b); },
   undo: () => { while (P.moves.length && P.moves.pop().color !== P.me); P.msg = ""; evalPlay(); },
   restart: () => { P.moves = []; P.msg = ""; evalPlay(); },
   "cloud-login": b => cloudLogin(b.dataset.with).catch(err => say(err.message, true)),
@@ -897,7 +906,7 @@ $("#file").onchange = async e => {
     for (const [f, c] of Object.entries(d.progress?.cards || {})) if (!s.cards[f] || (c.due || "") > (s.cards[f].due || "") || (c.off && !s.cards[f].off)) s.cards[f] = c;
     local.set(pkey(), s); local.set(xkey(), { ...(d.extra || {}), ...extras() });
     local.set("cwa3:trained", mergeTrained(cleanTrained(d.trained), local.get("cwa3:trained", {}))); queue = null; drill = null; say(`已匯入，共 ${games.length} 盤`); go("today");
-  } catch (err) { say("沒有匯入：" + err.message, true); }
+  } catch (err) { say("沒有匯入：" + err.message, true); const n = $("#import-note"); if (n) n.textContent = "沒有匯入：" + err.message; }
   e.target.value = "";
 };
 
