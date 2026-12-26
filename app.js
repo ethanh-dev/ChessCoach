@@ -458,7 +458,7 @@ function panel() {
     const lines = v.lines.length < 2 ? "" : `<div class="lines">${v.lines.map((l, i) => { const k = l.name === "正解" ? 0 : l.name === "你剛才走的" ? 2 : 1, w = win[k];
       return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", whose(p), "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${steep(w) * 100}%"></i></i><span class="num">${odds(w)}</span>`}</button>`; }).join("")}</div>`;
     const again = d.again ? "等一下再考" : p.check ? "熟練了" : d.verify ? "再過一題就算熟練" : card?.due ? `${dueText(card.due)}再考` : "";
-    body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.mine ? "這一步也很好" : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
+    body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(d.step ? replay(p.fen, p.line)[d.step].san : p.bestSan)}` : d.mine ? "這一步也很好" : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
       <p class="say">${v.walk && v.i ? stepText(replay(p.fen, v.lines[v.tab].moves), v.i - 1, v.lines[v.tab].name === "正解" || v.i > 1) : drillText(d)}</p>
       ${lines}
       <div class="extra"><p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
@@ -479,6 +479,7 @@ function fitTips() {
 function drillText(d) {
   const p = d.p, pv = replay(p.fen, p.pv), g = p.g && games.find(x => x.id === p.g.id), prev = g && p.ply ? replay(g.start, g.uci.slice(0, p.ply)).at(-1) : null, all = prev ? [prev, ...pv] : pv, end = pv.findIndex(m => m.san.endsWith("#"));
   if (d.mine && d.view.lines[d.view.tab].name === "你剛才走的") { const mv = replay(p.fen, d.mine.moves); return linkTerms(`<b>${esc(d.goodSan)}</b>：${plain(describe(mv, d.mine.i - 1, "ok"))}`); }
+  if (d.gave && d.step && !d.view.walk) return linkTerms(plain(describe(all, all.length - pv.length + d.step, true)));  // 走到後面才看答案，就講那一步
   const also = d.goodSan && d.goodSan !== d.wantSan ? `${esc(d.goodSan)} 也很好，${d.off ? "這一步的" : ""}正解是 ${esc(d.wantSan)}。<br>` : "";
   const mate = p.wb === 1 && end >= p.line.length ? `接下來照正解走，第 ${(end >> 1) + 1} 步 ${esc(pv[end].san.replace("#", ""))} 將死。` : "";
   const right = pv.length ? `${d.gave ? "" : `<b>${esc(pv[0].san)}</b>：`}${plain(describe(all, all.length - pv.length, true))}${mate}` : "";
@@ -573,13 +574,13 @@ function finish(found) {
   if (d.verify) d.loading = addCheck(p);
   const lines = [{ name: "正解", moves: p.pv }, ...(p.played ? [{ name: p.ext === "lichess" ? "原局走的" : p.ext ? "你常走的" : "你當時走的", moves: [p.played, ...p.ref] }] : [])];
   if (d.mine) lines.push({ name: "你剛才走的", moves: d.mine.moves });
-  d.phase = "done"; d.view = d.mine ? { lines, tab: lines.length - 1, i: d.mine.i } : { lines, tab: 0, i: found ? p.line.length : 0 };  // 走了另一步好棋就停在那一步，想看正解再自己點
+  d.phase = "done"; d.view = d.mine ? { lines, tab: lines.length - 1, i: d.mine.i } : { lines, tab: 0, i: found ? p.line.length : d.step };  // 走了另一步好棋就停在那一步，想看正解再自己點
   drawDrill();
 }
-function showLine(animate = true) {
+function showLine(animate = true, slide = animate) {
   const d = drill, v = d.view, moves = replay(d.p.fen, v.lines[v.tab].moves), m = moves[v.i - 1], nx = moves[v.i];
   if (animate) moveSound(m);
-  board.set(m ? m.after : d.p.fen, { right: v.i > 0 && !d.gave && !(d.p.played && v.tab === 1), marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx && !(v.lines[v.tab].name === "你剛才走的" && !v.walk) ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : GREEN]] : [], from: animate && m ? uci(m) : undefined });
+  board.set(m ? m.after : d.p.fen, { right: v.i > 0 && !d.gave && !(d.p.played && v.tab === 1), marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx && !(v.lines[v.tab].name === "你剛才走的" && !v.walk) ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : GREEN]] : [], slide });
 }
 const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.walk = true; v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
 async function nextQ() {
@@ -872,7 +873,7 @@ function openLine(kind) {
   const lead = kind === "best" ? G.moves[i - 2] : m; G.line = { kind, moves, lead, j: 1, wp: wpAt(kind === "best" ? i - 1 : i) };
   moveSound(moves[0]); drawGame({ slide: true });
 }
-const seekLine = j => { const L = G.line; if (j < 1) { G.line = null; return drawGame(); } const was = L.j; L.j = Math.min(L.moves.length, j); if (was === L.j) return; moveSound(L.moves[L.j - 1]); drawGame({ slide: was === L.j - 1 }); };
+const seekLine = j => { const L = G.line; if (j < 1) { G.line = null; return drawGame({ slide: true }); } const was = L.j; L.j = Math.min(L.moves.length, j); if (was === L.j) return; moveSound(L.moves[L.j - 1]); drawGame({ slide: true }); };
 /** 在棋盤上自己走一步：引擎馬上評價，可以一直走下去 */
 async function tryHere(m, dropped) {
   halt(); const s = G; if (s.sum) return;
@@ -994,7 +995,7 @@ function drawGame({ slide, quick } = {}) {
   if (quick) lastQuick = performance.now();  // 滑得快時不算說明，停下來再補，畫面才跟得上
   const tint = k ? "t-" + k : "", view = G.sum || rush ? { arrows: [] } : L ? lineView(at, note, k) : m ? moveView(m, k, say) : { arrows: [] };
   const end = !G.sum && at && (L ? new Chess(at.after).isCheckmate() ? at.color : "" : i === moves.length ? { 勝: g.me, 負: g.me === "w" ? "b" : "w", 和: "=" }[g.result] : "");
-  board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: { ...(tint && !G.sum ? { [at.from]: tint, [at.to]: tint } : at ? { [at.from]: "last", [at.to]: "last" } : {}), ...(view.hot ? { [view.hot]: "t-hot" } : {}) }, badge: k && !G.sum && (L || k !== "book" || i === bookEnd()) ? [at.to, k] : null, badges: end ? kings(at.after, end) : [], from: at && slide ? uci(at) : undefined, arrows: view.arrows });
+  board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: { ...(tint && !G.sum ? { [at.from]: tint, [at.to]: tint } : at ? { [at.from]: "last", [at.to]: "last" } : {}), ...(view.hot ? { [view.hot]: "t-hot" } : {}) }, badge: k && !G.sum && (L || k !== "book" || i === bookEnd()) ? [at.to, k] : null, badges: end ? kings(at.after, end) : [], slide: slide || quick, arrows: view.arrows });
   const over = !L && i === moves.length, chip = over && g.result !== "?" ? (g.result === "和" ? "½-½" : (g.result === "勝") === (g.me === "w") ? "1-0" : "0-1") : scoreText(wp), white = over ? 1 : SCORE(g.me === "w" ? wp : 1 - wp) >= 0;
   drawWho(at ? at.after : g.start); drawBar(over ? { 勝: 1, 負: 0, 和: .5 }[g.result] ?? wp : wp, over && g.result !== "?" ? chip : "");
   if (G.sum) return drawSum();
@@ -1079,7 +1080,7 @@ function spinTo(b) {
   for (const x of s.el.querySelectorAll(".on")) x.classList.remove("on"); b.classList.add("on");
   if (performance.now() - (s.snd || 0) > 90) { s.snd = performance.now(); moveSound(a === "seek" ? G.moves[j - 1] : a === "lseek" ? G.line.moves[j - 1] : replay(drill.p.fen, drill.view.lines[drill.view.tab].moves)[j - 1]); }
   if (a === "ply") { drill.view.walk = true; drill.view.i = j; } else if (a === "seek") { G.line = null; G.i = j; } else G.line.j = j;
-  s.draw ||= requestAnimationFrame(() => { s.draw = 0; if (!spin) return; if (page === "drill" && drill?.view) showLine(false); else if (page === "games" && G && !G.sum) drawGame({ quick: true }); });
+  s.draw ||= requestAnimationFrame(() => { s.draw = 0; if (!spin) return; if (page === "drill" && drill?.view) showLine(false, true); else if (page === "games" && G && !G.sum) drawGame({ quick: true }); });
 }
 /** 正中間的那一步。位置只在開始滑或棋譜重畫後量一次 */
 function spinPick() {
@@ -1094,7 +1095,7 @@ function spinEnd() {
   if (x != null) requestAnimationFrame(() => requestAnimationFrame(() => {
     if (spin !== s || s.hold) return; if (s.el.isConnected && Math.abs(s.el.scrollLeft - x) > .5) return spinWait();
     if (s.moved && s.el.isConnected) spinPick(); spin = null; cancelAnimationFrame(s.draw); if (!s.moved) return;
-    if (page === "games" && G && !G.sum) drawGame({ slide: true }); else if (page === "drill" && drill?.view) { showLine(false); panel(); }
+    if (page === "games" && G && !G.sum) drawGame({ slide: true }); else if (page === "drill" && drill?.view) { showLine(false, true); panel(); }
   })); else spin = null;
 }
 const spinWait = () => { clearTimeout(spin.t); if (!spin.hold) spin.t = setTimeout(spinEnd, 140); };
@@ -1112,7 +1113,7 @@ document.addEventListener("scroll", e => {
 document.addEventListener("click", () => { if (spin) { clearTimeout(spin.t); cancelAnimationFrame(spin.draw); spin = null; } }, true);
 /** 轉方向、字型載入後寬度會變，重新擺到中間 */
 addEventListener("resize", () => requestAnimationFrame(() => { if (page === "drill") fitTips(); for (const e of document.querySelectorAll(".scrub>div,.mini-graph")) if (G && !scrub) { const h = graph(e); if (e._h !== h) { e.innerHTML = h; e._h = h; } } const el = document.querySelector(".strip .line"), on = el?.querySelector(".on"); if (on && !spin && barOf(on)) middle(el, on); }));
-const seek = (i, still) => { halt(); const p = G.line ? -1 : G.i; G.line = null; G.i = Math.max(0, Math.min(G.moves.length, i)); if (p !== G.i) moveSound(G.moves[G.i - 1]); drawGame({ slide: !still && p === G.i - 1 }); };
+const seek = (i, still) => { halt(); const p = G.line ? -1 : G.i; G.line = null; G.i = Math.max(0, Math.min(G.moves.length, i)); if (p !== G.i) moveSound(G.moves[G.i - 1]); drawGame({ slide: !still }); };
 
 /* ---------- 安裝成 App ---------- */
 let installEvent = null;

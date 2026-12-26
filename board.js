@@ -22,6 +22,8 @@ const arrow = (x1, y1, x2, y2, color) => {
   return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
 };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+/** 棋子滑一步的時間；連續換步時會自動縮短，才跟得上手 */
+const GLIDE = 470, GLIDE_MIN = 150;
 
 /** 自己畫的箭頭顏色：預設橘，Shift 綠、Ctrl 紅、Alt 藍；標記格子預設紅 */
 const PEN = { "": "rgba(240,150,30,.85)", shift: "rgba(120,176,60,.88)", ctrl: "rgba(222,72,50,.85)", alt: "rgba(60,150,215,.88)" };
@@ -32,7 +34,7 @@ export class Board {
     this.el = el; this.orient = orient; this.onMove = onMove;
     el.className = "frame";
     el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><svg class="arrows mine" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="promo" hidden></div>`;
-    [this.grid, this.svg, this.pens, this.promo] = el.children; this.lines = new Map(); this.spots = new Map(); if (onMove && viaSwitch) this.cover();
+    [this.grid, this.svg, this.pens, this.promo] = el.children; this.lines = new Map(); this.spots = new Map(); this.gliding = new Map(); if (onMove && viaSwitch) this.cover();
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);
@@ -72,16 +74,48 @@ export class Board {
     }).join("");
     for (const q of this.grid.children) { const c = this.spots.get(q.dataset.s) || ""; if (q.style.backgroundColor !== c) q.style.backgroundColor = c; }
   }
-  /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫), badge[格,評價] */
+  /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,只滑這一步), slide(和上一個局面比，動過的子都滑過去), badge[格,評價] */
   set(fen, opts = {}) {
     const same = fen === this.fen && opts.movable && !opts.from;  // 只是更新旁邊的說明時，選到一半的子不要被取消
     if (fen !== this.fen) { this.pen = null; this.lines.clear(); this.spots.clear(); }
+    const old = this.chess, slide = opts.slide && old && fen !== this.fen && this.built === this.orient && !calm.matches, was = slide ? this.midway() : null;
+    if (fen !== this.fen) this.still();
     this.fen = fen; this.chess = new Chess(fen); this.opts = opts; if (!same) { this.sel = null; this.held = null; this.promo.hidden = true; }
     this.render(); this.drawMine();
-    if (opts.from && !calm.matches) {
-      const [a, b] = [opts.from.slice(0, 2), opts.from.slice(2, 4)].map(s => this.xy(s));
-      this.piece(opts.from.slice(2, 4))?.animate([{ transform: `translate(${(a[0] - b[0]) * 100}%,${(a[1] - b[1]) * 100}%)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], { duration: 170, easing: "ease-out" });
+    if (slide) {
+      const gap = performance.now() - (this.slid || -1e9), ms = Math.max(GLIDE_MIN, Math.min(GLIDE, gap)); this.slid = performance.now();
+      for (const [s, a] of this.shifts(old, was)) this.glide(s, a, ms);
+    } else if (opts.from && !calm.matches) this.glide(opts.from.slice(2, 4), this.xy(opts.from.slice(0, 2)), GLIDE);
+  }
+  /** 讓 s 格上的子從 a（格為單位）滑過來 */
+  glide(s, a, ms) {
+    const b = this.xy(s), an = this.piece(s)?.animate([{ transform: `translate(${(a[0] - b[0]) * 100}%,${(a[1] - b[1]) * 100}%)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], { duration: ms, easing: "ease-out" });
+    if (an) { this.gliding.set(s, an); an.onfinish = () => { if (this.gliding.get(s) === an) this.gliding.delete(s); }; }
+  }
+  still() { for (const an of this.gliding.values()) an.cancel(); this.gliding.clear(); }
+  /** 還在半路上的子現在畫在哪裡，下一步從那裡接著滑，才不會跳 */
+  midway() {
+    const g = this.grid.getBoundingClientRect(), w = g.width / 8, out = new Map();
+    for (const s of this.gliding.keys()) { const r = this.piece(s)?.getBoundingClientRect(); if (r) out.set(s, [(r.left - g.left) / w, (r.top - g.top) / w]); }
+    return out;
+  }
+  /** 兩個局面差在哪：[新的格子, 從哪裡滑來]。一次換太多子（跳很遠）就不滑 */
+  shifts(old, was) {
+    const gone = [], came = [], out = [];
+    for (const q of this.grid.children) {
+      const s = q.dataset.s, a = old.get(s), b = this.chess.get(s);
+      if (a?.type === b?.type && a?.color === b?.color) { if (a && was.has(s)) out.push([s, was.get(s)]); continue; }
+      if (a) gone.push({ s, ...a }); if (b) came.push({ s, ...b });
     }
+    if (came.length > 4) return [];
+    const take = (c, ok) => {
+      const [x, y] = this.xy(c.s), far = g => { const [u, v] = this.xy(g.s); return Math.hypot(u - x, v - y); };
+      const g = gone.filter(g => g.color === c.color && ok(g)).sort((a, b) => far(a) - far(b))[0]; if (!g) return false;
+      gone.splice(gone.indexOf(g), 1); out.push([c.s, was.get(g.s) || this.xy(g.s)]); return true;
+    };
+    const left = came.filter(c => !take(c, g => g.type === c.type));
+    for (const c of left) take(c, g => (g.type === "p") !== (c.type === "p") && "18".includes((g.type === "p" ? c : g).s[1]));  // 升變，和退回升變
+    return out;
   }
   xy(s) { const x = FILES.indexOf(s[0]), y = 8 - s[1]; return this.orient === "w" ? [x, y] : [7 - x, 7 - y]; }
   piece(s) { return this.grid.querySelector(`[data-s=${s}] .pc`); }
@@ -134,6 +168,7 @@ export class Board {
     if (!this.held) return;
     const dx = e.clientX - this.held.x, dy = e.clientY - this.held.y;
     if (!this.held.moved && Math.hypot(dx, dy) < 5) return;
+    if (!this.held.moved) { this.gliding.get(this.held.s)?.cancel(); this.gliding.delete(this.held.s); }  // 還在滑的子被拿起來，就跟著手走
     this.held.moved = true;
     const pc = this.piece(this.held.s); pc.style.transform = `translate(${dx}px,${dy}px) scale(1.1)`; pc.parentElement.classList.add("held");
   }
