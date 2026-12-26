@@ -128,7 +128,7 @@ function themes(moves, span = 5, words) {
 }
 
 /** 換另一方走，用來看「如果再走一步會怎樣」 */
-const passTurn = fen => { const f = fen.split(" "); f[1] = f[1] === "w" ? "b" : "w"; f[3] = "-"; return f.join(" "); };
+export const passTurn = fen => { const f = fen.split(" "); f[1] = f[1] === "w" ? "b" : "w"; f[3] = "-"; return f.join(" "); };
 const at = p => `${p.square} 的${NAME[p.type]}`;
 const TRICK = {
   fork: x => `雙攻，同時打到${x}`, pin: x => `牽制，${x}被釘住動不了`, skewer: x => `串打，${x}一讓開就吃後面的子`,

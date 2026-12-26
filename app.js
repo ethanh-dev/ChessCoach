@@ -11,7 +11,8 @@ import { cloudOn, cloud, cloudLogin, finishCloudLogin, cloudLogout, cloudErase, 
 import { Board, GREEN, RED, ORANGE, LIME, TONE, badgeIcon } from "./board.js";
 import { TERMS, linkTerms } from "./glossary.js";
 import { opening, openFamily } from "./openinfo.js";
-import { schedule, levelOf, openingLeaks, similar, angleOf, effect, TRAIN_N, lookInit, lookTrim, isNew, pickNews, stampOf } from "./extra.js";
+import { BANK, isGuard, loadBank, openPuzzle, inDanger } from "./bank.js";
+import { schedule, levelOf, openingLeaks, KNOWN, paceOf, effect, TRAIN_N, lookInit, lookTrim, isNew, pickNews, stampOf } from "./extra.js";
 
 const $ = s => document.querySelector(s), main = $("#main");
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -175,8 +176,8 @@ const progress = () => ({ cards: {}, log: {}, ...local.get(pkey(), {}) });
 const xkey = () => "cwa3:extra:" + user.toLowerCase(), extras = () => local.get(xkey(), {});
 const day = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv"); };
 /** 佇列裡還剩什麼，跟 Anki 一樣分三種：答錯要重考的、到期該複習的、沒做過的新題 */
-function leftOf(q) { const c = progress().cards, again = q.filter(p => p.retry).length, due = q.filter(p => !p.retry && c[p.fen]).length; return { again, due, fresh: q.length - again - due }; }
-const leftText = q => { const { again, due, fresh } = leftOf(q); return [due && `複習 ${due}`, fresh && `新題 ${fresh}`, again && `重考 ${again}`].filter(Boolean).join("，"); };
+function leftOf(q) { const c = progress().cards, again = q.filter(p => p.retry).length, test = q.filter(p => p.check).length, due = q.filter(p => !p.retry && !p.check && c[p.fen]).length; return { again, due, test, fresh: q.length - again - due - test }; }
+const leftText = q => { const { again, due, test, fresh } = leftOf(q); return [test && `熟練檢查 ${test}`, due && `複習 ${due}`, fresh && `新題 ${fresh}`, again && `重考 ${again}`].filter(Boolean).join("，"); };
 let queue = null, total = 0, filter = "", drill = null, setName = "";
 
 const allMistakes = () => games.flatMap(g => g.mistakes.map(m => ({ ...m, g })));
@@ -259,7 +260,7 @@ ${cloudOn ? (cloud.token ? `<p>已登入雲端，填上你的帳號就能開始�
   if (!queue && !keep && !setName) { queue = plan(); total = queue.length; }
   const list = queue?.length && !keep && !setName ? queue : plan(), n = list.length; filter = keep;
   const pool = puzzles(), known = pool.filter(p => levelOf(s.cards[p.fen]) >= 4).length, focus = focusCat();
-  const focusOn = [...new Set(weakThemes().map(t => topicOf(t.cats[0])))].map(x => `「${x}」`).join(""), didN = freshDone();
+  const focusOn = [...new Set(weakThemes().map(t => topicOf(t.cat)))].map(x => `「${x}」`).join(""), didN = freshDone();
   const steps = [
     { done: !n, name: "複習失誤", act: "drill", pc: "p", n, count: leftText(list), title: list[0]?.ext === "lichess" ? "這一題，你答錯過" : "這一步，你走錯過", text: n ? `輪到${list[0].fen.split(" ")[1] === "w" ? "白" : "黑"}方。${leftText(list)}` : "", hint: "你走錯過的局面，再走一次。", go: "從這一題開始" },
     { done: false, name: FRESH, act: "fresh", pc: "n", count: didN ? `今天做了 ${didN} 題` : "想做幾題都行", title: "接著做弱點特訓", text: `專練你最常錯的${focusOn}，答對越多題目越難。`, hint: `專練${focusOn}，越對越難。`, go: didN ? "繼續特訓" : "開始特訓" },
@@ -291,7 +292,7 @@ function memoCard(pool, s, known) {
   return `<h2>記住了多少</h2><p class="mute">一共 ${pool.length} 題：你 ${games.length} 盤棋裡走錯的 ${own} 步${ext ? `，加上特訓和開局答錯過的 ${ext} 題` : ""}。</p>
     <div class="track"><div style="width:${w(known)}%"></div><div class="going" style="width:${w(going)}%"></div></div>
     <p class="keys"><span class="k-known">已熟練 <b>${known}</b></span><span class="k-going">練習中 <b>${going}</b></span><span>還沒練 <b>${rest}</b></span></p>
-    <p class="mute">答對的題會隔越來越久再考，間隔拉到 14 天以上就算熟練；答錯的會重考到答對，隔天再考一次。${s.log[day()] ? `<br>今天做了 ${s.log[day()]} 題。` : ""}${a || b ? `<br>已排好的複習：${[a ? `明天 ${a} 題` : "", b ? `接下來一週 ${b} 題` : ""].filter(Boolean).join("，")}。` : ""}${cloudOn ? `<br>${cloud.token ? "進度存在這台裝置，也會同步到雲端。" : `進度只存在這台裝置。<a href="#settings">登入</a>後會同步到雲端。`}` : ""}</p>`;
+    <p class="mute">答對的題會隔越來越久再考，間隔拉到 14 天、再做對一題沒看過的同類題，就算熟練；答錯的會重考到答對，隔天再考一次。${(x => x.k === 1 ? "" : `<br>依你最近 ${Math.min(120, x.n)} 次複習的答對率，間隔調${x.k > 1 ? "長" : "短"}成 ${x.k} 倍。`)(paceOf(s.cards))}${s.log[day()] ? `<br>今天做了 ${s.log[day()]} 題。` : ""}${a || b ? `<br>已排好的複習：${[a ? `明天 ${a} 題` : "", b ? `接下來一週 ${b} 題` : ""].filter(Boolean).join("，")}。` : ""}${cloudOn ? `<br>${cloud.token ? "進度存在這台裝置，也會同步到雲端。" : `進度只存在這台裝置。<a href="#settings">登入</a>後會同步到雲端。`}` : ""}</p>`;
 }
 /** 訓練的代表色：複習紅、特訓藍 */
 const tile = pc => `<span class="tile t-${pc}" aria-hidden="true"><i class="pc-w${pc}"></i></span>`;
@@ -304,79 +305,66 @@ function drawPeek() {
 const focusCat = () => { const eff = effects(), top = topCats(recentMistakes()).filter(([c]) => c !== "other" && c !== "stale").map(([c, n]) => [c, n * (PUSH[eff.get(c)?.state] || 1)]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(c => c[0]); return top[new Date().getDate() % (top.length || 1)] || "m:hang"; };
 
 /* ---------- 弱點特訓 ---------- */
-/** 解題程度：起點依對局等級分估計，之後每題依對錯微調，難度會自己跟上 */
+/** 還沒練過的題型從這裡起步：依對局等級分估計，之後跟著每一題微調 */
 const puzzleRating = () => local.get("cwa3:prate", null) ?? Math.max(600, Math.min(2400, (g => g ? g.elo + (g.src === "lichess" ? 0 : 300) : 900)(games.find(g => g.elo))));
-function ratePuzzle(rating, score) {
-  const me = puzzleRating(), expect = 1 / (1 + 10 ** ((rating - me) / 400));
-  local.set("cwa3:prateAt", Date.now()); local.set("cwa3:prate", Math.round(Math.max(400, Math.min(2800, me + 40 * (score - expect)))));
+/** 每種題型各自的程度 {題型: {r 程度, n 做過幾題, u 時間}} */
+const rates = () => local.get("cwa3:rates", {}), rateOf = cat => rates()[cat]?.r ?? puzzleRating();
+function ratePuzzle(cat, rating, score) {
+  const move = (me, k) => Math.round(Math.max(400, Math.min(2800, me + k * (score - 1 / (1 + 10 ** ((rating - me) / 400)))))), n = rates()[cat]?.n || 0;
+  local.set("cwa3:rates", { ...rates(), [cat]: { r: move(rateOf(cat), n < 15 ? 60 : 40), n: n + 1, u: Date.now() } });  // 剛開始還不準，動得快一點
+  local.set("cwa3:prateAt", Date.now()); local.set("cwa3:prate", move(puzzleRating(), 24));
 }
-/** 最常犯的三種題型和比重。幾種失誤對到同一個 lichess 主題時合在一起算 */
+/** 最常犯的三種失誤和比重 */
 function weakThemes() {
-  const eff = effects(), m = new Map();
-  for (const [c, n] of topCats(recentMistakes())) if (c !== "other" && c !== "stale") { const a = angleOf(c), t = m.get(a) || m.set(a, { angle: a, w: 0, cats: [] }).get(a); t.w += n * (PUSH[eff.get(c)?.state] || 1); t.cats.push(c); }
-  const top = [...m.values()].sort((a, b) => b.w - a.w).slice(0, 3); return top.length ? top : [{ angle: "hangingPiece", w: 1, cats: ["m:hang"] }];
+  const eff = effects(), top = topCats(recentMistakes()).filter(([c]) => BANK.includes(c)).map(([c, n]) => ({ cat: c, w: n * (PUSH[eff.get(c)?.state] || 1) })).sort((a, b) => b.w - a.w).slice(0, 3);
+  return top.length ? top : [{ cat: "m:hang", w: 1 }];
 }
-/** 特訓：沒有結尾，一題一題挑。pools 是每種題型抓回來還沒用的題目，wait 是答錯、隔幾題要重考的 */
-const FRESH = "弱點特訓", F = { pools: null, served: {}, wait: [], n: 0, streak: 0, busy: new Map(), tried: {} };
-/** lichess 每個網路位址一小時約 400 題，沒登入就這麼多。所以題目存在裝置上，少量補，被擋就先用存貨 */
-const POOL = "cwa3:pool", BATCH = 20, HOURLY = 240, HOUR = 36e5;
-function stock() {
-  if (F.pools) return F.pools;
-  const s = local.get(POOL, null) || {}, seen = new Set(local.get("cwa3:seen", []));
-  F.pools = new Map(Object.entries(s.pools || {}).map(([k, l]) => [k, l.filter(p => !seen.has(p.id))])); F.log = s.log || []; F.blocked = s.blocked || 0;
-  return F.pools;
-}
-const saveStock = () => local.set(POOL, { pools: Object.fromEntries([...F.pools].map(([k, l]) => [k, l.filter(p => !p.old).slice(-60)])), log: F.log, blocked: F.blocked });
-const spent = () => (F.log = F.log.filter(([t]) => t > Date.now() - HOUR)).reduce((n, x) => n + x[1], 0);
+/** 特訓：沒有結尾，一題一題挑。wait 是答錯、隔幾題要重考的，streak 是每種題型連對幾題 */
+const FRESH = "弱點特訓", F = { served: {}, wait: [], n: 0, streak: {} };
 const freshDone = () => { const f = local.get("cwa3:fresh", null); return f?.day === day() && !f.list ? f.n : 0; };
-const LEVELS = ["easiest", "easier", "normal", "harder", "hardest"], levelFor = r => Math.max(0, Math.min(4, Math.floor((r - 700) / 300)));
 /** 連續答對時，下一題比目前程度再難一點 */
-const aimAt = () => puzzleRating() + 25 * Math.min(6, F.streak);
-function fillPool(angle, lv) {
-  stock(); const key = angle + lv; if (F.busy.has(key)) return F.busy.get(key);
-  if (Date.now() < F.blocked) return Promise.reject(new Error("lichess 暫時限制抓題，過幾分鐘再試。"));
-  F.tried[key] = Date.now(); F.log.push([Date.now(), BATCH]);
-  const work = similar(angle, LEVELS[lv], BATCH).then(got => { const seen = new Set(local.get("cwa3:seen", [])), pool = F.pools.get(angle) || F.pools.set(angle, []).get(angle); for (const p of got) if (!pool.some(q => q.id === p.id)) pool.push({ ...p, old: seen.has(p.id) }); })
-    .catch(err => { if (err.limited) F.blocked = Date.now() + 10 * 6e4; throw err; }).finally(() => { F.busy.delete(key); saveStock(); });
-  F.busy.set(key, work); return work;
-}
+const aimAt = cat => rateOf(cat) + 25 * Math.min(6, F.streak[cat] || 0);
 /** 跟目標差多少。太簡單的扣得比太難的多，才會越做越難 */
 const gap = (p, aim) => p.rating < aim ? (aim - p.rating) * 1.5 : p.rating - aim;
-/** 下一題：到時間的重考先出；不然照比重輪題型，挑沒看過、難度最接近的 */
+/** 挑一題沒看過、難度最接近的；都看過了就從看過的裡面挑 */
+async function pickPuzzle(cat) {
+  const all = await loadBank(cat), seen = new Set(local.get("cwa3:seen", [])), have = new Set(queue?.map(p => p.id)), left = all.filter(p => !seen.has(p.id) && !have.has(p.id)), aim = aimAt(cat);
+  const near = (left.length ? left : all).map(p => [gap(p, aim), p]).sort((a, b) => a[0] - b[0]).slice(0, 4);
+  return openPuzzle(near[Math.floor(Math.random() * near.length)][1], cat);
+}
+/** 下一題：到時間的重考先出；不然照比重輪題型 */
 async function nextFresh() {
   const due = F.wait.findIndex(x => x.at <= F.n); if (due >= 0) return F.wait.splice(due, 1)[0].p;
-  stock();
-  const themes = weakThemes().sort((a, b) => (F.served[a.angle] || 0) / a.w - (F.served[b.angle] || 0) / b.w), aim = aimAt(), lv = levelFor(aim); let fail = null;
-  const best = angle => (F.pools.get(angle) || []).filter(p => !p.old).sort((a, b) => gap(a, aim) - gap(b, aim))[0];
-  const take = (t, p) => {
-    const pool = F.pools.get(t.angle); pool.splice(pool.indexOf(p), 1); F.served[t.angle] = (F.served[t.angle] || 0) + 1; saveStock();
-    // 合適的快用完了就在背後補。同一種隔兩分鐘才補一次，一小時的總量也留餘裕
-    if (pool.filter(q => !q.old && gap(q, aim) < 120).length < 5 && spent() < HOURLY && Date.now() - (F.tried[t.angle + lv] || 0) > 12e4) fillPool(t.angle, lv).catch(() => {});
-    return { ...p, topic: topicOf(t.cats[0]) };
-  };
-  for (const t of themes) {
-    let p = best(t.angle);
-    if (!p || gap(p, aim) > 250 && spent() < HOURLY && Date.now() - (F.tried[t.angle + lv] || 0) > 12e4) for (const l of [lv, lv ? lv - 1 : 1]) { try { await fillPool(t.angle, l); } catch (err) { fail = err; break; } p = best(t.angle); if (p) break; }
-    if (p) return take(t, p);
+  let fail = null;
+  for (const t of weakThemes().sort((a, b) => (F.served[a.cat] || 0) / a.w - (F.served[b.cat] || 0) / b.w)) {
+    try { const p = await pickPuzzle(t.cat); F.served[t.cat] = (F.served[t.cat] || 0) + 1; return p; } catch (err) { fail = err; }
   }
-  // 沒看過的都用完了：先重考答錯的，再拿看過的
   if (F.wait.length) return F.wait.shift().p;
-  for (const t of themes) { const p = (F.pools.get(t.angle) || [])[0]; if (p) return take(t, p); }
-  throw fail || new Error("這次沒有抓到題目，稍後再試。");
+  throw fail;
 }
+/** 熟練檢查：間隔拉到 14 天的題，要再做對一題沒看過的同類題，免得只是背起來 */
+const testable = p => BANK.includes(p.cats[0]);
+async function addCheck(p) { try { const q = await pickPuzzle(p.cats[0]); queue?.unshift({ ...q, check: p.fen }); } catch {} }  // 沒網路就下次再檢查
+function settleCheck(p, ok) {
+  const s = progress(), c = s.cards[p.check]; if (!c) return;
+  if (ok) { c.v = 1; c.iv = Math.max(KNOWN, c.w || KNOWN); } else c.iv = 7;
+  delete c.w; c.due = day(spread(c)); c.u = Date.now(); s.cards[p.check] = c; local.set(pkey(), s);
+}
+/** 間隔乘上個人步調，實際要隔幾天 */
+const spread = c => { c.mk = c.iv >= 2 ? paceOf(progress().cards).k : 1; return c.iv ? Math.max(1, Math.min(180, Math.round(c.iv * c.mk))) : 0; };  // 答錯的是 0，今天要再考
 async function startFresh(btn) {
   if (startFresh.on) return; startFresh.on = true;
-  const el = $("#busy"), tag = btn?.querySelector(".n"), old = tag?.textContent; if (el) { el.textContent = "正在抓題目…"; el.classList.remove("err"); } if (tag) tag.textContent = "抓題中…";
+  const el = $("#busy"), tag = btn?.querySelector(".n"), old = tag?.textContent; if (el) { el.textContent = "準備題目…"; el.classList.remove("err"); } if (tag) tag.textContent = "準備中…";
   try { const p = await nextFresh(); if (page === "today") { filter = ""; setName = FRESH; queue = [p]; total = 1; drill = null; go("drill"); } else F.wait.unshift({ p, at: 0 }); }
   catch (err) { if (tag) tag.textContent = old; if (el) { el.textContent = err.message; el.classList.add("err"); } }
   finally { startFresh.on = false; }
 }
-/** 做完一題（不管對錯）：記成看過，算進今天的題數 */
+/** 題庫的題做完一題（不管對錯）就記成看過；特訓的算進今天的題數 */
 function doneFresh(p, ok) {
-  if (!p.id || setName !== FRESH) return;
-  F.n++; F.streak = ok ? F.streak + 1 : 0; if (p.retry) return;
-  local.set("cwa3:fresh", { day: day(), n: freshDone() + 1 });
-  const seen = local.get("cwa3:seen", []); if (!seen.includes(p.id)) local.set("cwa3:seen", [...seen, p.id].slice(-1500));
+  if (!p.id || p.retry && setName !== FRESH) return;
+  if (!p.retry && (p.check || setName === FRESH)) { const seen = local.get("cwa3:seen", []); if (!seen.includes(p.id)) local.set("cwa3:seen", [...seen, p.id].slice(-4000)); }
+  if (setName !== FRESH) return;
+  const c = p.cats[0]; F.n++; F.streak[c] = ok ? (F.streak[c] || 0) + 1 : 0; if (!p.retry) local.set("cwa3:fresh", { day: day(), n: freshDone() + 1 });
 }
 const topicOf = c => CAT[c][0].replace(/^(錯過|漏吃)/, m => m === "錯過" ? "" : "吃");
 
@@ -413,6 +401,9 @@ function filterBox() {
   const list = `${by(m => m.cats[0], "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && opKey(m.g), "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}`;  // 少見的類型沒列在選單裡時，補上目前這一個
   return `<label class="scope"><span>練習範圍</span><select data-change="filter">${o("", "今日安排")}${filter && !list.includes(" selected") ? o(filter, scopeName(filter)) : ""}${list}</select></label>`;
 }
+const GUARD = { left: "對手正盯著你的一顆子。找出來，走一步處理好。", into: "這裡有些格子走過去會被吃。找一步不會丟子的好棋。", "a:mate": "對手有將死的機會，走一步擋掉。", "a:backrank": "小心底線。走一步讓對手殺不進來。" };
+/** 走錯的那一步是誰走的：你的對局、你常走的，還是題目原本那盤 */
+const whose = p => p.ext === "lichess" ? "原局" : p.ext ? "常走" : "當時";
 function newDrill() {
   const p = queue?.[0];
   return p ? { p, fen: p.fen, step: 0, phase: "ask", hint: 0, graded: false, seen: false, failed: false, tries: [], view: null, t0: Date.now() } : null;
@@ -448,12 +439,12 @@ function panel() {
   const d = drill, p = d.p, white = p.fen.split(" ")[1] === "w", el = $("#panel");
   if (!el) return;
   const reply = d.phase === "wrong" && d.punish[0] ? replay(d.after, [d.punish[0]])[0]?.san : "";
-  const top = `<div class="head"><h2>${tile(setName ? "n" : "p")}<span>${esc(setName || (filter ? scopeName(filter) : "複習失誤"))}</span>${!setName && filter.startsWith("op:") ? opEn(filter) : ""}</h2><span class="mute">${setName === FRESH ? `${p.retry ? "重考" : `第 ${freshDone() + (d.phase === "done" ? 0 : 1)} 題`}，程度 ${puzzleRating()}` : setName ? `剩 ${queue.length} 題` : leftText(queue)}</span></div><div class="track"${setName === FRESH ? " hidden" : ""}><div style="width:${total ? Math.max(0, 1 - queue.filter(p => !p.retry).length / total) * 100 : 0}%"></div></div>`;
-  const from = p.ext === "lichess" ? `<p class="mute">${setName === FRESH ? p.retry ? "剛才答錯的，再試一次。" : `練「${esc(p.topic || CAT[p.cats[0]][0])}」，` : ""}難度 ${p.rating}，題目來自 lichess。</p>` : `<p class="mute">${p.ext ? "你常走到這個局面。最近一次" : ""}對 ${esc(p.g.opp)}，${esc(p.g.date)}，第 ${p.move} 手${p.spentSec != null ? `。當時想了 ${p.spentSec} 秒` : ""}。</p>`;
+  const top = `<div class="head"><h2>${tile(setName ? "n" : "p")}<span>${esc(setName || (filter ? scopeName(filter) : "複習失誤"))}</span>${!setName && filter.startsWith("op:") ? opEn(filter) : ""}</h2><span class="mute">${setName === FRESH ? `${p.retry ? "重考" : `第 ${freshDone() + (d.phase === "done" ? 0 : 1)} 題`}，這類程度 ${rateOf(p.cats[0])}` : setName ? `剩 ${queue.length} 題` : leftText(queue)}</span></div><div class="track"${setName === FRESH ? " hidden" : ""}><div style="width:${total ? Math.max(0, 1 - queue.filter(p => !p.retry && !p.check).length / total) * 100 : 0}%"></div></div>`;
+  const from = p.ext === "lichess" ? `<p class="mute">${setName === FRESH ? p.retry ? "剛才答錯的，再試一次。" : `練「${esc(topicOf(p.cats[0]))}」，` : p.check ? `熟練檢查：這題沒看過，做對了，剛才那題就算熟練。` : ""}難度 ${p.rating}，題目來自 lichess。</p>` : `<p class="mute">${p.ext ? "你常走到這個局面。最近一次" : ""}對 ${esc(p.g.opp)}，${esc(p.g.date)}，第 ${p.move} 手${p.spentSec != null ? `。當時想了 ${p.spentSec} 秒` : ""}。</p>`;
   let body = "", bar = "", strip = "";
   if (d.phase === "ask") {
     body = `<div class="turn"><i class="${white ? "w" : "b"}"></i>${d.step ? "對，繼續" : `輪到你走（${white ? "白" : "黑"}）`}</div>
-      <p id="say">${d.hint > 1 ? "照箭頭走一次。看了箭頭，這題熟練度只會加一點點。" : d.hint ? "要動的是綠框這顆子。" : d.step ? "對手回應了，下一步呢？" : p.wb === 1 ? "這裡有強制的將死，找出來。" : new Chess(p.fen).inCheck() ? "你被將軍了，找出最好的應法。" : p.wb >= .75 ? "你佔優勢，找出保持優勢的一步。" : p.wb <= .4 ? "局面吃緊，找出最頑強的一步。" : "找出最好的一步。"}</p>${from}`;
+      <p id="say">${d.hint > 1 ? "照箭頭走一次。看了箭頭，這題熟練度只會加一點點。" : d.hint ? "要動的是綠框這顆子。" : d.step ? "對手回應了，下一步呢？" : setName === FRESH && isGuard(p.cats[0]) ? new Chess(p.fen).inCheck() ? "你被將軍了，找出不會丟子的應法。" : p.cats[0] === "left" && !inDanger(p.fen).length ? "有顆子的保護不牢靠，走錯就會被吃。找一步不會丟子的棋。" : GUARD[p.cats[0]] || "對手準備好戰術了，走一步讓他做不到。" : p.wb === 1 ? "這裡有強制的將死，找出來。" : new Chess(p.fen).inCheck() ? "你被將軍了，找出最好的應法。" : p.wb >= .75 ? "你佔優勢，找出保持優勢的一步。" : p.wb <= .4 ? "局面吃緊，找出最頑強的一步。" : "找出最好的一步。"}</p>${from}`;
     bar = `<button data-act="hint"${d.hint > 1 ? " disabled" : ""}>${d.hint ? "再提示" : "提示"}</button><button data-act="give">看答案</button>`;
     if (!d.step && !setName) strip = filterBox();
   } else if (d.phase === "judging") { body = `<div class="turn"><i class="${white ? "w" : "b"}"></i>引擎判斷中…</div><p>看看這步夠不夠好。</p>${from}`; bar = `<button disabled>提示</button><button disabled>看答案</button>`; }
@@ -465,8 +456,8 @@ function panel() {
     // 勝率列同時是切換鈕：點哪一列，棋盤和下面的走法就換成那一種
     const win = [p.played ? p.wb : null, p.played ? p.wa : null], san = [p.bestSan, p.playedSan];
     const lines = v.lines.length < 2 ? "" : `<div class="lines">${v.lines.map((l, i) => { const k = l.name === "正解" ? 0 : l.name === "你剛才走的" ? 2 : 1, w = win[k];
-      return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", p.ext ? "常走" : "當時", "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${steep(w) * 100}%"></i></i><span class="num">${odds(w)}</span>`}</button>`; }).join("")}</div>`;
-    const again = d.again ? "等一下再考" : card?.due ? `${dueText(card.due)}再考` : "";
+      return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", whose(p), "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${steep(w) * 100}%"></i></i><span class="num">${odds(w)}</span>`}</button>`; }).join("")}</div>`;
+    const again = d.again ? "等一下再考" : p.check ? "熟練了" : d.verify ? "再過一題就算熟練" : card?.due ? `${dueText(card.due)}再考` : "";
     body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(p.bestSan)}` : d.mine ? "這一步也很好" : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
       <p class="say">${v.walk && v.i ? stepText(replay(p.fen, v.lines[v.tab].moves), v.i - 1, v.lines[v.tab].name === "正解" || v.i > 1) : drillText(d)}</p>
       ${lines}
@@ -492,7 +483,7 @@ function drillText(d) {
   const mate = p.wb === 1 && end >= p.line.length ? `接下來照正解走，第 ${(end >> 1) + 1} 步 ${esc(pv[end].san.replace("#", ""))} 將死。` : "";
   const right = pv.length ? `${d.gave ? "" : `<b>${esc(pv[0].san)}</b>：`}${plain(describe(all, all.length - pv.length, true))}${mate}` : "";
   // 漏吃的題目，正解那句已經說完了，不再重複一次
-  const why = p.played && p.why && !/^較好的走法是/.test(p.why) && p.cats[0] !== "m:hang" ? `<br>${p.ext === "open" ? "" : `你當時走 <b>${esc(p.playedSan)}</b>：`}${plain(p.why)}` : "";
+  const why = p.played && p.why && !/^較好的走法是/.test(p.why) && p.cats[0] !== "m:hang" ? `<br>${p.ext === "open" ? "" : `${p.ext ? "原局走" : "你當時走"} <b>${esc(p.playedSan)}</b>：`}${plain(p.why)}` : "";
   return linkTerms(also + right + why);
 }
 const ICON = Object.fromEntries(Object.entries({ play: '<path d="M7 5l12 7-12 7z"/>', game: '<path d="M4 18l5-7 4 4 7-9"/><path d="M4 21h16"/>', off: '<circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/>', drill: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>' }).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`]));
@@ -512,17 +503,23 @@ function grade(ok) {
   const d = drill, p = d.p;
   if (d.graded) return;
   d.graded = true; if (!p.retry) train(p.cats);
+  if (p.check) settleCheck(p, ok && !d.seen);
   const s = progress(), secs = (Date.now() - d.t0) / 1000;
-  if (p.ext === "lichess" && setName && !p.retry) ratePuzzle(p.rating, !ok ? 0 : d.seen ? .5 : 1);
-  if (p.ext && !ok) { const x = extras(); x[p.fen] = { ...p, retry: undefined, topic: undefined, old: undefined }; local.set(xkey(), x); }
+  if (p.ext === "lichess" && (setName || p.check) && !p.retry) ratePuzzle(p.cats[0], p.rating, !ok ? 0 : d.seen ? .5 : 1);
+
+  if (p.ext && !ok) { const x = extras(); x[p.fen] = { ...p, retry: undefined, check: undefined }; local.set(xkey(), x); }
   if (p.ext === "lichess" && ok && !extras()[p.fen]) return;
   if (ok && s.cards[p.fen]?.due > day()) return;  // 還沒到期就練，答對不延長間隔
   const old = s.cards[p.fen], redo = old?.iv === 0;  // 上次答錯、還沒答對過
   const today = redo && new Date(old.u || 0).toLocaleDateString("sv") === day();  // 今天已經算過這題
   if (!old || old.due <= day() && !today) s.log = { [day()]: (s.log[day()] || 0) + 1 };
+  const late = old?.u && old.due <= day() && !today ? Math.round((new Date(day()) - new Date(new Date(old.u).toLocaleDateString("sv"))) / 864e5) : 0;
   const c = schedule(old, !ok ? "again" : d.seen || secs > 60 ? "hard" : secs < 10 * p.line.length && !d.seen && !d.helped ? "easy" : "good");
   if (ok && redo) c.iv = 1;  // 重考答對，隔天再確認一次
-  c.due = day(c.iv); c.u = Date.now();
+  if (late >= 3) c.h = [...(c.h || []), [Math.floor(Date.now() / 864e5), ok ? 1 : 0, old.mk || 1]].slice(-8);
+  if (!ok) { delete c.v; delete c.w; }
+  else if (c.iv >= KNOWN && !c.v) { if (testable(p)) { c.w = c.iv; c.iv = KNOWN - 1; d.verify = true; } else c.v = 1; }  // 先當成還沒熟練，通過檢查才算
+  c.due = day(spread(c)); c.u = Date.now();
   s.cards[p.fen] = c; local.set(pkey(), s);
 }
 async function tryMove(m, dropped) {
@@ -542,7 +539,8 @@ async function tryMove(m, dropped) {
   if (!good) {
     d.phase = "judging"; d.after = m.after; d.bad = u; drawDrill(from);
     try {
-      if (u === p.played && !d.step) punish = p.ref;
+      if (!d.step && p.good?.includes(u)) good = true;
+      else if (u === p.played && !d.step) punish = p.ref;
       else {
         const top = await ask(d.fen, opts.depth), res = await ask(m.after, opts.depth);
         good = isGood(top, res); punish = res.pv;
@@ -571,8 +569,9 @@ function finish(found) {
   queue.shift(); doneFresh(p, found && !d.failed && !d.gave && !d.seen);
   d.again = d.failed || d.gave;  // 答錯的隔幾題再考，一直到答對為止
   if (d.again && setName === FRESH) F.wait.push({ p: { ...p, retry: true }, at: F.n + RETRY_GAP });
-  else if (d.again) queue.splice(Math.min(RETRY_GAP, queue.length), 0, { ...p, retry: true });
-  const lines = [{ name: "正解", moves: p.pv }, ...(p.played ? [{ name: p.ext ? "你常走的" : "你當時走的", moves: [p.played, ...p.ref] }] : [])];
+  else if (d.again) queue.splice(Math.min(RETRY_GAP, queue.length), 0, { ...p, retry: true, check: undefined });
+  if (d.verify) d.loading = addCheck(p);
+  const lines = [{ name: "正解", moves: p.pv }, ...(p.played ? [{ name: p.ext === "lichess" ? "原局走的" : p.ext ? "你常走的" : "你當時走的", moves: [p.played, ...p.ref] }] : [])];
   if (d.mine) lines.push({ name: "你剛才走的", moves: d.mine.moves });
   d.phase = "done"; d.view = d.mine ? { lines, tab: lines.length - 1, i: d.mine.i } : { lines, tab: 0, i: found ? p.line.length : 0 };  // 走了另一步好棋就停在那一步，想看正解再自己點
   drawDrill();
@@ -585,11 +584,12 @@ function showLine(animate = true) {
 const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.walk = true; v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
 async function nextQ() {
   if (setName === FRESH && !queue.length) {
-    const b = $("[data-act=nextq]"), d = drill; if (nextQ.on) return; nextQ.on = true; const slow = setTimeout(() => { if (b) b.textContent = "抓題中…"; }, 150);
+    const b = $("[data-act=nextq]"), d = drill; if (nextQ.on) return; nextQ.on = true; const slow = setTimeout(() => { if (b) b.textContent = "準備中…"; }, 150);
     try { const p = await nextFresh(); if (drill !== d || page !== "drill") { F.wait.unshift({ p, at: 0 }); return; } queue = [p]; }
     catch (err) { if (b && drill === d) { b.textContent = "再試一次"; const e = $("#panel .say"); if (e) e.innerHTML = `<span class="err">${esc(err.message)}</span>`; } return; }
     finally { clearTimeout(slow); nextQ.on = false; }
   }
+  if (drill?.loading) { const d = drill; await Promise.race([d.loading, new Promise(k => setTimeout(k, 3000))]); if (drill !== d || page !== "drill") return; }
   drill = null; render();
 }
 
@@ -648,7 +648,7 @@ function report() {
     ${srcs.length > 1 ? `<label>來源<select data-change="scope-src">${sel("", scope.src, "全部")}${srcs.map(t => sel(t, scope.src, SITE[t] || "PGN")).join("")}</select></label>` : ""}
     ${tcs.length > 1 ? `<label>時制<select data-change="scope-tc">${sel("", scope.tc, "全部")}${tcs.map(t => sel(t, scope.tc, TC[t] || t)).join("")}</select></label>` : ""}</div>
     ${list.length < 20 ? `<p class="mute">目前只有 ${list.length} 盤，結論先當參考，20 盤以上比較可靠。</p>` : ""}
-    ${card(top.length > 1 ? `先改這${["", "", "兩", "三"][top.length]}個` : "先改這個", top.map(([k, n]) => `<div class="weak"><div><b>${CAT[k][0]}</b><div class="count"><div><div class="bar" style="width:${n / max * 100}%"></div></div><span class="num">${n} 次</span></div><p class="mute">${CAT[k][1]}</p></div><button data-act="filter" data-f="cat:${k}">練習</button></div>`).join("") || "<p>這個範圍沒有找到明顯的失誤。</p>")}
+    ${card(top.length > 1 ? `先改這${["", "", "兩", "三"][top.length]}個` : "先改這個", top.map(([k, n]) => `<div class="weak"><div><b>${CAT[k][0]}</b><div class="count"><div><div class="bar" style="width:${n / max * 100}%"></div></div><span class="num">${n} 次</span></div><p class="mute">${CAT[k][1]}${rates()[k] ? `<br>特訓做過 ${rates()[k].n} 題，這類程度 ${rates()[k].r}。` : ""}</p></div><button data-act="filter" data-f="cat:${k}">練習</button></div>`).join("") || "<p>這個範圍沒有找到明顯的失誤。</p>")}
     ${effectCard()}
     ${diff == null ? "" : card(Math.abs(diff) < noise ? "失誤率沒有明顯變化" : diff < 0 ? "失誤變少了" : "最近失誤變多了", `<p style="margin:0">較近的 ${now.length} 盤，每 100 步 <b>${per100(now).toFixed(1)}</b> 個失誤；更早的 ${old.length} 盤是 <b>${per100(old).toFixed(1)}</b> 個。</p>`)}
     ${eloCard(list)}
@@ -1149,21 +1149,21 @@ const lichessMethod = () => `<div class="method"><div><b>Lichess</b><p class="mu
 /** 沒連上時多久後再試。第一次先不說，常常只是電腦剛醒來、網路還沒接上 */
 const CLOUD_RETRY = [3e3, 15e3, 60e3, 3e5, 9e5]; let cloudFails = 0;
 let cloudBusy = false, cloudAgain = false, cloudTimer = 0, cloudNote = "", applying = false;
-const CLOUD_KEYS = /^(cwa:progress:|cwa3:(accounts|opts|extra:|seen|prate|scan|day|trained|look))/;
+const CLOUD_KEYS = /^(cwa:progress:|cwa3:(accounts|opts|extra:|seen|prate|rates|scan|day|trained|look))/;
 local.changed = k => { if (!applying && CLOUD_KEYS.test(k)) cloudSoon(); };
 function cloudSoon(ms = 4000) { if (!cloudOn || !cloud.token) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudSync, ms); }
 // 兩台裝置代號不同時，以比較早建立的那份為準
 const profileSince = () => { let t = local.get("cwa3:since", 0); if (!t) { t = Date.now(); local.set("cwa3:since", t); } return t; };
 const cloudState = () => ({
   v: 1, user, since: user ? profileSince() : 0, accounts, accountsAt: local.get("cwa3:accountsAt", {}), opts: { ...opts }, optsAt: local.get("cwa3:optsAt", 0),
-  prate: local.get("cwa3:prate", null), prateAt: local.get("cwa3:prateAt", 0), cards: progress().cards, log: progress().log, extra: extras(), seen: local.get("cwa3:seen", []), day: local.get("cwa3:day", {}), scan: local.get("cwa3:scan", []), trained: local.get("cwa3:trained", {}), look: local.get("cwa3:look", null),
+  prate: local.get("cwa3:prate", null), prateAt: local.get("cwa3:prateAt", 0), rates: rates(), cards: progress().cards, log: progress().log, extra: extras(), seen: local.get("cwa3:seen", []), day: local.get("cwa3:day", {}), scan: local.get("cwa3:scan", []), trained: local.get("cwa3:trained", {}), look: local.get("cwa3:look", null),
 });
 async function cloudApply(st) {
   applying = true;
   const from = user, before = JSON.stringify(accounts);
   try {
     user = st.user || user; accounts = st.accounts; Object.assign(opts, st.opts);
-    for (const [k, v] of [["cwa:user", user], ["cwa3:since", st.since], ["cwa3:accounts", accounts], ["cwa3:accountsAt", st.accountsAt], ["cwa3:opts", opts], ["cwa3:optsAt", st.optsAt], ["cwa3:prate", st.prate], ["cwa3:prateAt", st.prateAt], ["cwa3:seen", st.seen], ["cwa3:day", st.day], ["cwa3:scan", st.scan], ["cwa3:trained", st.trained || {}], ["cwa3:look", st.look || null], [xkey(), st.extra], [pkey(), { cards: st.cards, log: st.log }]]) local.set(k, v);
+    for (const [k, v] of [["cwa:user", user], ["cwa3:since", st.since], ["cwa3:accounts", accounts], ["cwa3:accountsAt", st.accountsAt], ["cwa3:opts", opts], ["cwa3:optsAt", st.optsAt], ["cwa3:prate", st.prate], ["cwa3:prateAt", st.prateAt], ["cwa3:rates", st.rates || {}], ["cwa3:seen", st.seen], ["cwa3:day", st.day], ["cwa3:scan", st.scan], ["cwa3:trained", st.trained || {}], ["cwa3:look", st.look || null], [xkey(), st.extra], [pkey(), { cards: st.cards, log: st.log }]]) local.set(k, v);
   } finally { applying = false; }
   // 這台原本用別的代號存對局：搬到共同的代號底下
   if (from && from.toLowerCase() !== user.toLowerCase()) for (const g of allGames) await saveGame(user, { ...g, src: g.src || "chess", acct: g.acct || from });
@@ -1245,7 +1245,7 @@ const privacy = () => `<div class="page"><h1>你的資料</h1>
       <li><b>這台裝置</b>：在瀏覽器的設定裡，清除這個網站的資料。${cloudOn ? "刪除雲端資料時，裝置上的進度不會跟著刪。" : ""}</li>
       <li>先到<a href="#settings">設定</a>按「匯出備份」，可以自己留一份。</li></ul></div>
     <div class="card"><h2>會連到哪些網站</h2><ul>
-      <li><b>chess.com、lichess</b>：用你填的名稱抓公開對局，弱點特訓的題目也來自 lichess。</li>
+      <li><b>chess.com、lichess</b>：用你填的名稱抓公開對局，弱點特訓的題目取自 lichess 公開題庫，已經放在網站裡，做題時不會連到 lichess。</li>
       ${cloudOn ? `<li><b>Google、lichess</b>：只有你按登入時才會連。</li>` : ""}
       <li><b>GitHub${cloudOn ? "、Cloudflare" : ""}</b>：放網站${cloudOn ? "和同步資料" : ""}的地方，會像一般網站一樣記錄 IP 位址等連線資料。</li></ul>
       <p>沒有廣告，也沒有追蹤或流量統計工具。</p></div>
@@ -1361,7 +1361,7 @@ const act = {
     try { await cloudErase(); cloudNote = "雲端資料已刪除，這台裝置的進度還在。"; } catch (err) { cloudNote = err.message; } render();
   },
   login: () => startLogin().catch(() => say("這個瀏覽器無法登入 lichess，改到設定輸入名稱。", true)),
-  export: async () => { const text = JSON.stringify({ app: "cwa", v: 3, user, accounts, games, progress: progress(), extra: extras(), trained: local.get("cwa3:trained", {}) }), name = `chess-backup-${user}.json`, file = new File([text], name, { type: "application/json" });
+  export: async () => { const text = JSON.stringify({ app: "cwa", v: 3, user, accounts, games, progress: progress(), extra: extras(), trained: local.get("cwa3:trained", {}), rates: rates() }), name = `chess-backup-${user}.json`, file = new File([text], name, { type: "application/json" });
     if (mobile && navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click(); },
   import: () => $("#file").click(),
@@ -1424,7 +1424,7 @@ $("#file").onchange = async e => {
     const s = progress();
     for (const [f, c] of Object.entries(d.progress?.cards || {})) if (!s.cards[f] || (c.due || "") > (s.cards[f].due || "") || (c.off && !s.cards[f].off)) s.cards[f] = c;
     local.set(pkey(), s); local.set(xkey(), { ...(d.extra || {}), ...extras() });
-    local.set("cwa3:trained", mergeTrained(cleanTrained(d.trained), local.get("cwa3:trained", {}))); queue = null; drill = null; say(`已匯入，共 ${games.length} 盤`); go("today");
+    local.set("cwa3:trained", mergeTrained(cleanTrained(d.trained), local.get("cwa3:trained", {}))); local.set("cwa3:rates", { ...Object.fromEntries(Object.entries(d.rates || {}).filter(([k, v]) => BANK.includes(k) && Number.isFinite(v?.r) && Number.isFinite(v.n))), ...rates() }); queue = null; drill = null; say(`已匯入，共 ${games.length} 盤`); go("today");
   } catch (err) { say("沒有匯入：" + err.message, true); const n = $("#import-note"); if (n) n.textContent = "沒有匯入：" + err.message; }
   e.target.value = "";
 };

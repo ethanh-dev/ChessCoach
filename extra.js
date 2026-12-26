@@ -1,10 +1,11 @@
-// 開局老毛病、lichess 同類題、複習間隔
-import { Chess } from "./chess.js";
+// 開局老毛病、複習間隔
 import { replay, uci } from "./analysis.js";
 
 /* ---------- 複習間隔：依對錯、速度、提示調整 ---------- */
 export const intervalOf = c => c ? c.iv ?? [0, 1, 3, 7, 14, 30, 60][c.box || 0] : 0;
-export const levelOf = c => { const d = intervalOf(c); return d >= 14 ? 4 : d >= 7 ? 3 : d >= 3 ? 2 : d >= 1 ? 1 : 0; };
+/** 熟練要兩件事：間隔拉到 14 天，而且做對過一題沒看過的同類題（c.v） */
+export const KNOWN = 14;
+export const levelOf = c => { const d = intervalOf(c); return d >= KNOWN && c.v ? 4 : d >= 7 ? 3 : d >= 3 ? 2 : d >= 1 ? 1 : 0; };
 /** how: again 答錯 / hard 看了箭頭或想很久 / good / easy 很快答對 */
 export function schedule(card, how) {
   const c = { ...(card || {}) }, iv = intervalOf(c); let ease = c.ease ?? 2.2;
@@ -14,6 +15,15 @@ export function schedule(card, how) {
   else { if (how === "easy") ease = Math.min(3, ease + .1); c.iv = Math.max(iv + 1, iv * ease * (how === "easy" ? 1.3 : 1)); }
   c.iv = Math.min(120, Math.round(c.iv)); c.ease = +ease.toFixed(2); delete c.box;
   return c;
+}
+
+/** 依自己的紀錄調整步調：到期時的答對率高過九成就把間隔拉長，低於九成就縮短。
+ *  h 是每張卡最近幾次到期作答 [第幾天, 對不對, 當時的倍率]；滿 30 次才開始，60 次的「剛好九成」墊底，不會因為幾題就大改 */
+const WANT = .9, PACE_MIN = 30;
+export function paceOf(cards) {
+  const l = Object.values(cards).flatMap(c => c.h || []).sort((a, b) => a[0] - b[0]).slice(-120), n = l.length; if (n < PACE_MIN) return { k: 1, n };
+  const used = Math.exp(l.reduce((s, x) => s + Math.log(x[2] || 1), 0) / n), rate = Math.min(.985, (l.filter(x => x[1]).length + 60 * WANT) / (n + 60));
+  return { k: Math.round(Math.max(.6, Math.min(1.8, used * Math.log(WANT) / Math.log(rate))) * 20) / 20, n };
 }
 
 /* ---------- 開局老毛病：同一局面反覆走出虧損的同一步 ---------- */
@@ -29,29 +39,6 @@ export function openingLeaks(games) {
   const list = [...seen.values()].map(o => ({ ...o, loss: o.loss / o.n })).filter(o => o.n >= 2 && o.loss >= .06).sort((a, b) => b.n * b.loss - a.n * a.loss).slice(0, 6);
   leakCache = [sig, list];
   return list;
-}
-
-/* ---------- lichess 同類題 ---------- */
-const ANGLE = { into: "hangingPiece", left: "hangingPiece", hang: "hangingPiece", mate: "mateIn1", backrank: "backRankMate", fork: "fork", pin: "pin", skewer: "skewer",
-  discovered: "discoveredAttack", trapped: "trappedPiece", promotion: "promotion", combo: "crushing", stale: "mateIn2", open: "opening", other: "middlegame" };
-export const angleOf = cat => ANGLE[cat.replace(/^[am]:/, "")] || "hangingPiece";
-const CATOF = { hangingPiece: "m:hang", mateIn1: "m:mate", mateIn2: "m:mate", backRankMate: "m:backrank", fork: "m:fork", pin: "m:pin", skewer: "m:skewer", discoveredAttack: "m:discovered", trappedPiece: "m:trapped", promotion: "m:promotion", crushing: "m:combo", opening: "m:combo", middlegame: "m:combo" };
-
-export function fromLichess({ game, puzzle }, angle) {
-  const c = new Chess(); c.loadPgn(game.pgn);
-  const m = c.history({ verbose: true })[puzzle.initialPly], pv = replay(m.after, puzzle.solution).map(uci);
-  if (!pv.length) return null;
-  const line = pv.slice(0, 5);
-  return { ext: "lichess", id: puzzle.id, fen: m.after, last: uci(m), pv, line, best: pv[0], bestSan: replay(m.after, [pv[0]])[0].san, played: null, ref: [], cats: [CATOF[angle]], why: "", rating: puzzle.rating };
-}
-export async function similar(angle, difficulty, nb) {
-  let r;
-  try { r = await fetch(`https://lichess.org/api/puzzle/batch/${angle}?nb=${nb}&difficulty=${difficulty}`); } catch { throw new Error("連不到 lichess，檢查網路後再試。"); }
-  if (r.status === 429) throw Object.assign(new Error("lichess 暫時限制抓題，過幾分鐘再試。"), { limited: true });
-  if (!r.ok) throw new Error(`lichess 沒有回應（${r.status}），稍後再試。`);
-  const { puzzles } = await r.json();
-  return puzzles.filter(p => !(angle === "hangingPiece" && p.puzzle.themes.some(t => /^mate/.test(t))))
-    .map(p => { try { return fromLichess(p, angle); } catch { return null; } }).filter(Boolean);
 }
 
 /* ---------- 練習有沒有用：比較開始練之前和之後的實戰 ---------- */

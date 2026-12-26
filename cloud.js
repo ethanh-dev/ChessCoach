@@ -75,10 +75,10 @@ export function mergeState(a, b) {
   return {
     v: 1, user: base.user, since: base.user ? base.since : 0,
     accounts: { chess: acct("chess"), lichess: acct("lichess") }, accountsAt: union(a.accountsAt, b.accountsAt, (m = 0, n = 0) => Math.max(m, n)),
-    opts: opt.opts, optsAt: opt.optsAt || 0, prate: rate.prate ?? null, prateAt: rate.prateAt || 0,
+    opts: opt.opts, optsAt: opt.optsAt || 0, prate: rate.prate ?? null, prateAt: rate.prateAt || 0, rates: union(a.rates, b.rates, (m, n) => !m || n?.u > m.u ? n : m),
     cards: union(a.cards, b.cards, card), log: union(a.log, b.log, (m = 0, n = 0) => Math.max(m, n)), extra: union(a.extra, b.extra),
     trained: mergeTrained(a.trained, b.trained),
-    seen: uniq([...(a.seen || []), ...(b.seen || [])]).sort().slice(-1500), day: late(a.day, b.day) || {},
+    seen: uniq([...(a.seen || []), ...(b.seen || [])]).sort().slice(-4000), day: late(a.day, b.day) || {},
     look: seenBoth(a.look, b.look),
     scan: uniq([...(a.scan || []), ...(b.scan || [])]).sort((x, y) => (x[4] || 0) - (y[4] || 0) || String(x[0]).localeCompare(y[0])).slice(-60),
   };
