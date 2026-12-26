@@ -13,7 +13,7 @@
 ## 功能
 
 - **自動抓對局**：讀取 chess.com 和 lichess 的公開對局，下了新棋會自動補上。
-- **最新失誤**：下了新棋，首頁會先挑一盤給你看：輸的優先，再比哪盤一步掉最多勝率，點一下就到那一步。這批新棋常犯同一種失誤時也會提醒。看過就回到平常的複習，對局列表裡沒看過的會標「新」。
+- **最新失誤**：下了新棋，首頁會先挑一盤給你看：輸的優先，再比哪盤一步掉最多勝率，先讓你自己再走一次，走完才看說明。這批新棋常犯同一種失誤時也會提醒。看過就回到平常的複習，對局列表裡沒看過的會標「新」。
 - **弱點報告**：把失誤分類，告訴你先改哪三件事。
 - **練習有沒有用**：比較開始練之前和之後，同一種失誤在實戰中有沒有變少。差距太小就直說看不出來。
 - **複習失誤**：跟 Anki 一樣的間隔複習。到期的先考，沒做過的新題接在後面；答錯的隔幾題再考，一直到答對。答對就隔更久再考（例如 2、4、9、20 天），間隔拉到 14 天之後，還要做對一題沒看過的同類題才算熟練，免得只是把答案背起來。複習滿 30 次後，會依你到期時的答對率，自動把間隔整體拉長或縮短。走了另一步同樣好的棋也算對，棋盤會停在你走的那一步，想看正解再自己點。
@@ -30,13 +30,13 @@
 
 ![對局回顧：勝率條、說明、棋譜和勝率圖](docs/game-v55.png)
 
-![今天的訓練：最新失誤、複習失誤、弱點特訓](docs/today-v51.png)
+![今天的訓練：最新失誤、複習失誤、弱點特訓](docs/today-v61.png)
 
 ## 手機
 
 可以加到主畫面，像 App 一樣全螢幕使用。棋盤滿版，按鈕都在拇指構得到的地方。沒有網路時，也能練習已經分析好的對局。
 
-![手機畫面：今天的訓練、解題後的說明、對局回顧](docs/phone-v51.png)
+![手機畫面：今天的訓練、解題後的說明、對局回顧](docs/phone-v61.png)
 
 - **iPhone**：用 Safari 打開，按「分享」，選「加入主畫面」。
 - **Android**：用 Chrome 打開，從選單選「安裝應用程式」或「加到主畫面」。
@@ -105,6 +105,6 @@
 | 棋子落盤聲 | [Chess Pieces Move (Close)](https://freesound.org/people/JJTaynos/sounds/733927/)，JJTaynos，經 [Patzer](https://github.com/SikamikanikoBG/patzer) 剪輯 | CC0，已調音 |
 | 標題字型 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC)，只收錄用到的字 | OFL 1.1，見 [fonts/OFL.txt](fonts/OFL.txt) |
 | 開局名稱 | [lichess chess-openings](https://github.com/lichess-org/chess-openings) | CC0 |
-| 弱點特訓 | [lichess 公開題庫和對局](https://database.lichess.org/)，經 [entrenador-ajedrez](https://github.com/Ajedrez-FFyL/entrenador-ajedrez) 和 [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-10-01) 整理，再用引擎逐題核對 | CC0 |
+| 弱點特訓 | [lichess 公開題庫和對局](https://database.lichess.org/)，經 [entrenador-ajedrez](https://github.com/Ajedrez-FFyL/entrenador-ajedrez) 和 [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2024/2024-10-01) 整理，防守題再用引擎逐題核對 | CC0 |
 
 這個網站與 chess.com、lichess 沒有隸屬關係。截圖使用示範資料。

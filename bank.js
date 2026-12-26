@@ -1,4 +1,4 @@
-// 弱點特訓的題庫：取自 lichess 公開題庫和公開對局（CC0），先用引擎逐題核對過，一種失誤一個檔，用到才下載
+// 弱點特訓的題庫：取自 lichess 公開題庫和公開對局（CC0），防守題先用引擎逐題核對過，一種失誤一個檔，用到才下載
 import { replay, reclassify, exchange, passTurn } from "./analysis.js";
 import { Chess } from "./chess.js";
 

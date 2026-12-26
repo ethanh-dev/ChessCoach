@@ -238,9 +238,10 @@ const nth = m => +m.fen.split(" ")[5];
 function newsStep(n) {
   const { g, top, batch, cause } = n, who = `${{ 負: "輸給 ", 勝: "贏了 ", 和: "和棋，對 " }[g.result] || "對 "}${esc(g.opp)}`, id = `data-act="open" data-id="${esc(g.id)}"`, more = batch.length - 1;
   const end = top ? null : replay(g.start, g.uci).at(-1);
-  return { act: "news", pc: "k", title: top ? "最新失誤" : "最新對局", go: top ? "看這一步" : "看回顧", open: top ? `${id} data-ply="${top.m.ply + 1}"` : id,
-    text: top ? `${who}，第 ${nth(top.m)} 手 ${esc(top.m.playedSan)}，勝率從 ${odds(top.before)} 掉到 ${odds(top.after)}` : `${who}，沒有明顯的大失誤`,
-    peek: top ? { fen: top.m.fen, last: top.m.last, me: g.me, arrow: top.m.played } : { fen: end.after, last: uci(end), me: g.me },
+  const quiz = top && puzzles().some(p => posKey(p.fen) === posKey(top.m.fen));  // 先自己走，不洩漏當時走了什麼；已經輸定或移除的題就直接看對局
+  return { act: "news", pc: "k", title: top ? "最新失誤" : "最新對局", go: quiz ? "再走一次" : top ? "看這一步" : "看回顧", open: quiz ? `data-act="try-news"` : top ? `${id} data-ply="${top.m.ply + 1}"` : id,
+    text: top ? `${who}，第 ${nth(top.m)} 手${quiz ? "" : " " + esc(top.m.playedSan)}，勝率從 ${odds(top.before)} 掉到 ${odds(top.after)}` : `${who}，沒有明顯的大失誤`,
+    peek: top ? { fen: top.m.fen, last: top.m.last, me: g.me, arrow: quiz ? undefined : top.m.played } : { fen: end.after, last: uci(end), me: g.me },
     foot: `${cause ? `<p class="cause"><span>這 ${batch.length} 盤有 ${cause.n} 盤出現「${CAT[cause.cat][0]}」</span><button data-act="filter" data-f="cat:${cause.cat}">練這一類</button></p>` : ""}<p class="rest">${more ? `<a href="#games">還有 ${more} 盤新對局</a>` : "<span></span>"}<button class="plain" data-act="news-skip">先不看</button></p>` };
 }
 const YEAR = new Date().getFullYear() + "-", dateText = d => d.startsWith(YEAR) ? `<span class="yr">${YEAR}</span>${esc(d.slice(5))}` : esc(d);
@@ -458,7 +459,7 @@ function panel() {
     const lines = v.lines.length < 2 ? "" : `<div class="lines">${v.lines.map((l, i) => { const k = l.name === "正解" ? 0 : l.name === "你剛才走的" ? 2 : 1, w = win[k];
       return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", whose(p), "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${steep(w) * 100}%"></i></i><span class="num">${odds(w)}</span>`}</button>`; }).join("")}</div>`;
     const again = d.again ? "等一下再考" : p.check ? "熟練了" : d.verify ? "再過一題就算熟練" : card?.due ? `${dueText(card.due)}再考` : "";
-    body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(d.step ? replay(p.fen, p.line)[d.step].san : p.bestSan)}` : d.mine ? "這一步也很好" : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
+    body = `<div class="verdict ${d.gave ? "" : "ok"}">${v.quiz ? "下一步呢？" : d.gave ? `正解是 ${esc(replay(p.fen, p.line)[v.i >= v.at ? v.at : d.step].san)}` : d.mine ? "這一步也很好" : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
       <p class="say">${v.note ? v.note : v.walk && v.i ? stepText(replay(p.fen, v.lines[v.tab].moves), v.i - 1, v.lines[v.tab].name === "正解" || v.i > 1) : drillText(d)}</p>
       ${lines}
       <div class="extra"><p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
@@ -566,6 +567,7 @@ const RETRY_GAP = 5;
 function finish(found) {
   const d = drill, p = d.p;
   if (!found) d.gave = true;
+  if (p.g) { const n = news(); if (n?.top && posKey(n.top.m.fen) === posKey(p.fen)) saw(n.g); }
   grade(found && !d.failed);
   if (found && !d.failed) beep("ok");
   queue.shift(); doneFresh(p, found && !d.failed && !d.gave && !d.seen);
@@ -587,7 +589,7 @@ async function playOn(m, dropped) {
   const i = v.i, tab = v.tab, r = moves[i]; if (!r || r.color === d.p.fen.split(" ")[1]) return;
   await new Promise(k => setTimeout(k, 420));
   if (drill !== d || page !== "drill" || v.i !== i || v.tab !== tab) return;
-  v.i++; v.quiz = d.gave && v.lines[tab].name === "正解" && v.i < d.p.line.length; if (v.quiz) v.note = "對手回應了，下一步呢？"; showLine(); panel();
+  v.i++; v.quiz = d.gave && v.lines[tab].name === "正解" && v.i < d.p.line.length; if (v.quiz) { v.at = v.i; v.note = "對手回應了，換你走。"; } showLine(); panel();
 }
 function showLine(animate = true, slide = animate) {
   const d = drill, v = d.view, moves = replay(d.p.fen, v.lines[v.tab].moves), m = moves[v.i - 1], nx = moves[v.i];
@@ -1318,7 +1320,12 @@ const tell = t => { if (live.textContent !== t) live.textContent = t; };
 const act = {
   drill: () => { if (drill?.phase === "done") drill = null; if (filter || setName) startDrill(); else go("drill"); },
   filter: b => startDrill(b.dataset.f),
-  "news-skip": () => { const n = news(), l = look(); if (n) { for (const x of n.batch) l.past[x.id] = stampOf(x); local.set("cwa3:look", lookTrim(l, games)); } render(); },
+  // 最新失誤排在今天複習的第一題，做完接著複習
+  "try-news": () => {
+    const n = news(), k = n?.top && posKey(n.top.m.fen), p = k && puzzles().find(p => posKey(p.fen) === k); if (!p) return render();
+    setName = ""; filter = ""; session("filter", ""); queue = [p, ...plan().filter(q => q.fen !== p.fen)]; total = queue.length; drill = null; go("drill");
+  },
+  "news-skip": () => { const n = news(), l = look(); if (n) { if (n.top && queue?.[0] && posKey(queue[0].fen) === posKey(n.top.m.fen)) { queue = null; drill = null; } for (const x of n.batch) l.past[x.id] = stampOf(x); local.set("cwa3:look", lookTrim(l, games)); } render(); },
   sync: () => sync(), stop: () => { if (job) { job.stopped = true; job.engines.forEach(e => e.stop()); } },
   open: b => openGame(b.dataset.id, b.dataset.ply ? +b.dataset.ply : undefined),
   fresh: startFresh, leaks: startLeaks,
