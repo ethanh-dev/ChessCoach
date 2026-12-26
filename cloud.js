@@ -13,9 +13,9 @@ export function forget() { Object.assign(cloud, { token: "", rev: 0, stateRev: 0
 
 const TEXT = {
   denied: "你取消了登入。", expired: "這次登入已失效，請再登入一次。", provider: "登入服務沒有回應，請再試一次。", full: "雲端已達人數上限。",
-  google_setup: "Google 登入還沒設定好，先用 lichess 登入。", signed_out: "雲端登入已過期，請重新登入。", too_big: "資料太大，沒有上傳。", no_database: "雲端資料庫還沒接上，檢查 Worker 的 DB 繫結。",
+  google_setup: "Google 登入還沒設定好，先用 lichess 登入。", signed_out: "雲端登入已過期，請重新登入。", too_big: "資料太大，沒有上傳。", offline: "連不上雲端", no_database: "雲端資料庫還沒接上，檢查 Worker 的 DB 繫結。",
 };
-class CloudError extends Error { constructor(code, status) { super(TEXT[code] || "雲端暫時沒有回應，稍後會再試。"); this.code = code; this.status = status; } }
+class CloudError extends Error { constructor(code, status) { super(TEXT[code] || `雲端出錯了${status ? `（${status}）` : ""}`); this.code = code; this.status = status; this.again = code === "offline" || status >= 500 || status === 429; } }
 async function api(method, path, body) {
   let r;
   try { r = await fetch(CLOUD.replace(/\/$/, "") + path, { method, headers: cloud.token ? { Authorization: "Bearer " + cloud.token } : {}, body: body && JSON.stringify(body) }); }
@@ -78,7 +78,7 @@ export function mergeState(a, b) {
     opts: opt.opts, optsAt: opt.optsAt || 0, prate: rate.prate ?? null, prateAt: rate.prateAt || 0,
     cards: union(a.cards, b.cards, card), log: union(a.log, b.log, (m = 0, n = 0) => Math.max(m, n)), extra: union(a.extra, b.extra),
     trained: mergeTrained(a.trained, b.trained),
-    won: union(a.won, b.won), seen: uniq([...(a.seen || []), ...(b.seen || [])]).slice(-1500), day: late(a.day, b.day) || {},
+    won: union(a.won, b.won), seen: uniq([...(a.seen || []), ...(b.seen || [])]).sort().slice(-1500), day: late(a.day, b.day) || {},
     look: seenBoth(a.look, b.look),
     scan: uniq([...(a.scan || []), ...(b.scan || [])]).sort((x, y) => (x[4] || 0) - (y[4] || 0) || String(x[0]).localeCompare(y[0])).slice(-60),
   };

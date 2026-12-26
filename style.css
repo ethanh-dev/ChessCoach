@@ -514,3 +514,4 @@ label.tick.tick.tick{position:absolute;inset:0;display:block;min-height:0;margin
 }
 /* 「⋯」裡的連結跟按鈕一樣 */
 .sheet .more .btn{display:flex;justify-content:flex-start;gap:12px;padding-inline:18px;min-height:52px;font-size:17px;font-weight:700}
+.accts div>span:first-child,.accts .site{flex:none}.accts .cloud-text{text-align:right;overflow:visible}.accts .cloud-text.err{font-weight:400}

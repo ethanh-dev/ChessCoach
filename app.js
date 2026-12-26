@@ -1151,6 +1151,8 @@ function installCard(always) {
 
 /* ---------- 雲端同步 ---------- */
 const lichessMethod = () => `<div class="method"><div><b>Lichess</b><p class="mute">${accounts.lichess ? `已連結 ${esc(accounts.lichess)}` : "登入後自動填上名稱，不會保留權限。"}</p></div><button data-act="login"${job ? " disabled" : ""}>${accounts.lichess ? "重新登入" : "連接"}</button></div>`;
+/** 沒連上時多久後再試。第一次先不說，常常只是電腦剛醒來、網路還沒接上 */
+const CLOUD_RETRY = [3e3, 15e3, 60e3, 3e5, 9e5]; let cloudFails = 0;
 let cloudBusy = false, cloudAgain = false, cloudTimer = 0, cloudNote = "", applying = false;
 const CLOUD_KEYS = /^(cwa:progress:|cwa3:(accounts|opts|extra:|seen|prate|scan|day|won|trained|look))/;
 local.changed = k => { if (!applying && CLOUD_KEYS.test(k)) cloudSoon(); };
@@ -1188,8 +1190,10 @@ async function cloudSync() {
       games = allGames.filter(visible); sortGames(); stored = allGames.length;
       if (page !== "drill") { queue = null; drill = null; }
     }
-    cloudNote = "";
-  } catch (err) { cloudNote = err.message; }
+    cloudNote = ""; cloudFails = 0;
+  } catch (err) {
+    if (err.again) { cloudNote = cloudFails ? err.message + "，會自動再試" : ""; cloudSoon(CLOUD_RETRY[Math.min(cloudFails++, CLOUD_RETRY.length - 1)]); } else cloudNote = err.message;
+  }
   cloudBusy = false; cloudStatus();
   if (!drill && !S && !P && !G && page !== "scan" || page === "today") render();
   if (cloudAgain) { cloudAgain = false; cloudSoon(300); }
@@ -1364,7 +1368,7 @@ const act = {
   undo: () => { while (P.moves.length && P.moves.pop().color !== P.me); P.msg = ""; evalPlay(); },
   restart: () => { P.moves = []; P.msg = ""; evalPlay(); },
   "cloud-login": b => cloudLogin(b.dataset.with).catch(err => say(err.message, true)),
-  "cloud-sync": () => cloudSync(),
+  "cloud-sync": () => { cloudFails ||= 1; cloudSync(); },
   "cloud-logout": async () => { await cloudLogout(); cloudNote = ""; render(); },
   "cloud-erase": async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "再按一次，刪除雲端資料"; return; }
@@ -1440,6 +1444,7 @@ $("#file").onchange = async e => {
   e.target.value = "";
 };
 
+addEventListener("online", () => cloudSoon(300));
 let openedOn = day();
 const SYNC_EVERY = 10 * 60e3, stale = () => sources().length && games.length && Date.now() - local.get("cwa3:synced", 0) > SYNC_EVERY;
 document.addEventListener("visibilitychange", () => {
@@ -1461,7 +1466,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
     }
     route(); say(wrong || (games.length ? `共 ${games.length} 盤` : ""), !!wrong && !games.length);
     if (via) say("正在從雲端取得進度…");
-    if (cloud.token) await cloudSync();
+    if (via) cloudFails = 1; if (cloud.token) await cloudSync();
     const li = via === "lichess" && !accounts.lichess && cloud.accounts.find(a => a.provider === "lichess")?.name;
     if (li) await connect({ lichess: li });
     if (via) { say(cloudNote || (games.length ? `共 ${games.length} 盤` : ""), !!cloudNote); render(); }
