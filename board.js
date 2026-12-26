@@ -1,7 +1,7 @@
 // 棋盤元件：點選或拖曳走子、升變、箭頭、走子動畫
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
-import { feelBoard } from "./feel.js";
+import { viaSwitch, pad, played } from "./feel.js";
 
 export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(206,66,44,.82)", ORANGE = "rgba(236,158,44,.86)", LIME = "rgba(120,176,74,.9)";
 const FILES = "abcdefgh";
@@ -24,7 +24,7 @@ export class Board {
     this.el = el; this.orient = orient; this.onMove = onMove;
     el.className = "frame";
     el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
-    [this.grid, this.svg, this.promo] = el.children; if (onMove) feelBoard(this.grid);
+    [this.grid, this.svg, this.promo] = el.children; if (onMove && viaSwitch) this.cover();
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);
@@ -34,6 +34,12 @@ export class Board {
       if (u) this.play(this.legal(this.sel).find(m => m.to === u.slice(2, 4) && m.promotion === u[4]));
       else { this.sel = null; this.render(); }
     };
+  }
+  /** iPhone：手指碰到的是蓋在上面的隱形開關，再轉給底下的格子。走了棋，放手時才震 */
+  cover() {
+    const at = e => document.elementsFromPoint(e.clientX, e.clientY).find(x => this.grid.contains(x) && x.closest("[data-s]"));
+    this.pad = pad(this.el, { end: (t, off) => !off && played() }); this.el.insertBefore(this.pad.box, this.promo);
+    this.pad.input.addEventListener("pointerdown", e => { const target = at(e); if (target) this.down({ target, button: e.button, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, preventDefault() {} }); });
   }
   /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫), badge[格,評價] */
   set(fen, opts = {}) {
@@ -65,7 +71,7 @@ export class Board {
       const label = `${s} ${p.color === "w" ? "白" : "黑"}${NAME[p.type]}`; if (q.getAttribute("aria-label") !== label) q.setAttribute("aria-label", label);
     }
     this.el.classList.toggle("right", !!this.opts.right);
-    this.grid.classList.toggle("live", !!(this.opts.movable || this.opts.pick));
+    this.grid.classList.toggle("live", !!(this.opts.movable || this.opts.pick)); if (this.pad) this.pad.box.hidden = !this.opts.movable;
     this.svg.innerHTML = arrows.map(([u, color]) => {
       const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
       return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
