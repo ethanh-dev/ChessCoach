@@ -171,7 +171,6 @@ th{color:var(--mute);font-weight:400}
 .bar-main .arrow{flex:0 0 58px;padding:0}.arrow svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4}
 .graph,.elo{display:block;width:100%;background:var(--well);border-radius:8px}
 .elo{height:120px;padding:6px 0}
-.evalbar{height:12px;border-radius:6px;overflow:hidden;margin:6px 0 14px;background:var(--well)}.evalbar div{height:100%;background:var(--ink);transition:width .3s}
 
 @media(min-width:900px){
  .day{grid-template-columns:min(55%,max(380px,calc(var(--h) - 252px))) minmax(0,1fr);grid-template-rows:auto 1fr;gap:18px 20px}

@@ -22,8 +22,6 @@ const MAKE = {
   promote: [.34, o => { hit(o, 0, place, 1, .75); hit(o, .1, place, 1.12, .75); hit(o, .2, clack, 1.2, .8); }],
   ok: [.6, o => { tone(o, 0, 659, .26, .24); tone(o, .1, 880, .28, .46); }],
   no: [.42, o => { tone(o, 0, 262, .32, .2); tone(o, .12, 208, .34, .28); }],
-  win: [1.2, o => { tone(o, 0, 523, .24, .3); tone(o, .13, 659, .24, .3); tone(o, .26, 784, .24, .34); tone(o, .39, 1047, .28, .75); }],
-  end: [.9, o => { tone(o, 0, 440, .26, .35); tone(o, .2, 330, .28, .65); }],
 };
 const WOOD = new Set(["move", "capture", "castle", "check", "promote"]);
 export const KINDS = Object.keys(MAKE);
