@@ -439,12 +439,12 @@ th{white-space:nowrap}
 
 /* 手機直放：勝率條、說明、棋盤、棋譜、動作，由上到下。整塊是一個格線，外面幾層不佔位 */
 @media(max-width:720px) and (min-height:501px){
- .rev{--wh:26px;--rest:316px}
+ .rev{--wh:26px;--rest:325px}
  .focus .rev:not(.sum){display:grid;grid-template:"eb eb eb" auto "info info info" minmax(0,1fr) "foe foe foe" var(--wh) "board board board" auto "me me me" var(--wh) "prev strip next" auto "look look look" auto/44px minmax(0,1fr) 44px}
  .rev:not(.sum) :is(.stage,.deck),.focus .rev:not(.sum) .bar-main{display:contents}
  .rev:not(.sum) .scrub,.look .arrow,.rev:not(.sum) :is(.n-first,.n-play,.n-last){display:none}
  .rev:not(.sum) #board{grid-area:board;width:min(100cqw,calc(100cqh - var(--rest) - var(--sb)));justify-self:center}
- #who-foe{grid-area:foe}#who-me{grid-area:me}.who{font-size:14px;padding:0 12px}.caps i{width:19px;height:19px}
+ #who-foe{grid-area:foe}#who-me{grid-area:me}.who{font-size:14px;padding:0 12px}.rev .who>:is(b,small){display:none}.caps i{width:19px;height:19px}
  .rev .ebar{grid-area:eb;height:22px;margin:0 12px 6px}
  .ebar i{inset:0 auto 0 0;width:var(--w);height:100%;transition:width .35s ease-out}.ebar::after{inset:0 auto 0 50%;width:2px;height:auto;margin:0 0 0 -1px}
  .ebar b{inset:0 8px 0 auto;font-size:12px;line-height:22px}.ebar.up b{inset:0 auto 0 8px}
@@ -453,14 +453,14 @@ th{white-space:nowrap}
  .coach{padding:9px 12px}.coach .call{font-size:17px;min-height:28px;margin:0}.coach .say{font-size:15px;line-height:1.5}.focus .rev .info .say{min-height:2lh;margin:0}.focus .rev .info .odds{margin:2px 0 0}
  .rev .strip{grid-area:strip;margin:4px 0 0!important;height:42px;min-width:0}
  .focus .rev:not(.sum) .bar-main .arrow{width:44px;height:42px;min-height:0;flex:none;margin:4px 0 0;padding:0;background:none}.focus .rev .bar-main .n-prev{grid-area:prev}.focus .rev .bar-main .n-next{grid-area:next}
- .focus .rev .look{grid-area:look;margin:0;padding:8px 12px calc(10px + var(--sb));gap:6px;align-items:stretch}
+ .focus .rev .look{grid-area:look;margin:0;padding:17px 12px calc(10px + var(--sb));gap:6px;align-items:stretch}
  .look button:not(.primary){flex:0 0 auto;width:72px;min-height:50px;flex-direction:column;gap:2px;padding:4px 2px;background:none;font-size:13px;font-weight:500;color:var(--mute)}.look button:not(.primary) svg{width:22px;height:22px;color:var(--ink)}
  .look .primary{flex:1 1 0;min-width:0;min-height:48px;font-size:17px;margin-bottom:4px}
  #bar .dots{margin:0 -14px 0 0}
  .focus .rev.sum{display:flex}.rev.sum .stage{display:none}.focus .rev.sum .info{flex:1 1 0;padding:4px 16px 12px!important;justify-content:flex-start}.focus .rev.sum .bar-main{padding:12px 16px calc(16px + var(--sb))}.rev.sum .graph{height:72px}.rev.sum .say{min-height:0!important}
  .focus .rev.sum .extra{display:block;order:3;margin:0 16px}.rev.sum .extra .more{background:none}
 }
-@media(max-width:720px) and (min-height:501px) and (max-height:775px){.rev{--wh:24px;--rest:272px}.rev .ebar{height:18px;margin-bottom:4px}.ebar b{line-height:18px}.rev:not(.sum) .strip,.focus .rev:not(.sum) .bar-main .arrow{height:38px;margin-top:2px!important}.focus .rev .look{padding-top:5px}.focus .rev:not(.sum) .info .say{font-size:14px;line-height:1.45}.coach{padding:6px 12px}.focus .rev:not(.sum) .info .odds{display:none}}
+@media(max-width:720px) and (min-height:501px) and (max-height:775px){.rev{--wh:24px;--rest:279px}.rev .ebar{height:18px;margin-bottom:4px}.ebar b{line-height:18px}.rev:not(.sum) .strip,.focus .rev:not(.sum) .bar-main .arrow{height:38px;margin-top:2px!important}.focus .rev .look{padding-top:12px}.focus .rev:not(.sum) .info .say{font-size:14px;line-height:1.45}.coach{padding:6px 12px}.focus .rev:not(.sum) .info .odds{display:none}}
 @media(max-width:360px){.coach{padding-block:6px}.rev .info{padding-bottom:0!important}.rev .extra .more button,.rev .extra .more .btn{white-space:normal;font-size:13px}}
 @media(max-height:500px) and (orientation:landscape){
  .rev{--eb:16px;--eg:4px}.rev .who{display:none}.focus .rev .stage{width:calc(var(--h) + 4px);max-width:none}.ebar b{display:none}.focus .rev .side{padding:8px 12px}.rev .head{margin:0 0 4px}.rev .head .arrow{min-height:34px}
@@ -492,3 +492,4 @@ dialog.legend{max-width:520px;max-height:calc(var(--h) - 24px);overflow:auto}
 /* 棋譜條：每一步都能停在正中間，頭尾留空，第一步和最後一步也擺得到中間 */
 .strip .line:has(button){scroll-snap-type:x mandatory;overscroll-behavior-x:contain}.strip .line button{scroll-snap-align:center}
 .strip .line:has(button)::before,.strip .line:has(button)::after{content:"";flex:0 0 50%}
+@media(max-width:340px){.rev .who{gap:5px}.rev .who time{min-width:0;padding:1px 6px;font-size:14px}.rev .caps i{width:16px;height:16px}}
