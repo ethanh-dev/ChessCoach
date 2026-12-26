@@ -10,7 +10,7 @@ import { SITE, fetchPgn, fetchGames, startLogin, finishLogin } from "./sources.j
 import { cloudOn, cloud, cloudLogin, finishCloudLogin, cloudLogout, cloudErase, forget, syncOnce, mergeTrained, cleanTrained } from "./cloud.js";
 import { Board, GREEN, RED, ORANGE, LIME, TONE, badgeIcon } from "./board.js";
 import { TERMS, linkTerms } from "./glossary.js";
-import { opening } from "./openinfo.js";
+import { opening, openFamily } from "./openinfo.js";
 import { schedule, levelOf, openingLeaks, similar, angleOf, effect, TRAIN_N, lookInit, lookTrim, isNew, pickNews, stampOf } from "./extra.js";
 
 const $ = s => document.querySelector(s), main = $("#main");
@@ -42,7 +42,7 @@ const ask = async (fen, depth, two) => {
   const c = new Chess(fen);
   if (c.isCheckmate()) return { cp: 0, mate: -1, pv: [] };
   if (c.isDraw()) return { cp: 0, mate: null, pv: [] };
-  if (!judge || judge.dead) judge = new Engine();
+  if (!judge || judge.dead) judge = new Engine(20000);
   return judge.analyse(fen, depth, two);
 };
 
@@ -190,7 +190,7 @@ const match = (m, f = filter) => {
   if (!m.g && !/^(cat|x)/.test(f)) return false;
   const i = f.indexOf(":"), k = f.slice(0, i), v = f.slice(i + 1);
   return k === "cat" ? m.cats[0] === v : k === "phase" ? m.phase === v : k === "clock" ? m.clock === v : k === "spent" ? m.spent === v
-    : k === "op" ? m.g.color + "｜" + m.g.opening === v : k === "game" ? m.g.id === v : true;
+    : k === "op" ? opKey(m.g) === opName(v) : k === "game" ? m.g.id === v : true;
 };
 /** 每一類開始練的時間：記最早幾次作答，第 TRAIN_N 次才算開始 */
 function train(cats, n = 1) {
@@ -400,12 +400,15 @@ async function startLeaks(btn) {
 
 /* ---------- 練習 ---------- */
 /** 開局名稱一律用中文，前面可以帶「白｜」 */
-const opName = k => { const [a, b] = k.includes("｜") ? k.split("｜") : ["", k], z = b === "未知開局" ? "" : opening(b).zh; return (a && a + "｜") + (z || b); };
+const opName = k => { const [a, b] = k.includes("｜") ? k.split("｜") : ["", k]; return (a && a + "｜") + openFamily(b).zh; };
+const opKey = g => opName(g.color + "｜" + g.opening);
+/** 點進某個開局之後，中文右邊附上英文 */
+const opEn = k => { const en = openFamily(k.split("｜").pop()).en; return en ? `<small class="en">${esc(en)}</small>` : ""; };
 const scopeName = f => { const k = f.slice(f.indexOf(":") + 1); return f.startsWith("game:") ? "這一盤的失誤" : f.startsWith("op:") ? opName(k) : CAT[k]?.[0] || k; };
 function filterBox() {
   const p = puzzles(), o = (v, t) => `<option value="${esc(v)}"${v === filter ? " selected" : ""}>${esc(t)}</option>`;
   const by = (f, label, key) => { const c = new Map(); for (const m of p) for (const k of [f(m)].flat()) if (k) c.set(k, (c.get(k) || 0) + 1); return `<optgroup label="${label}">${[...c].sort((a, b) => b[1] - a[1]).slice(0, key === "cat" ? 30 : 14).map(([k, n]) => o(`${key}:${k}`, `${key === "op" ? opName(k) : CAT[k]?.[0] || k}（${n}）`)).join("")}</optgroup>`; };
-  const list = `${by(m => m.cats[0], "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && m.g.color + "｜" + m.g.opening, "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}`;  // 少見的類型沒列在選單裡時，補上目前這一個
+  const list = `${by(m => m.cats[0], "失誤類型", "cat")}${by(m => m.phase, "階段", "phase")}${by(m => m.g?.opening && opKey(m.g), "開局", "op")}${by(m => m.clock, "剩餘時間", "clock")}${by(m => m.spent, "思考時間", "spent")}`;  // 少見的類型沒列在選單裡時，補上目前這一個
   return `<label class="scope"><span>練習範圍</span><select data-change="filter">${o("", "今日安排")}${filter && !list.includes(" selected") ? o(filter, scopeName(filter)) : ""}${list}</select></label>`;
 }
 function newDrill() {
@@ -443,7 +446,7 @@ function panel() {
   const d = drill, p = d.p, white = p.fen.split(" ")[1] === "w", el = $("#panel");
   if (!el) return;
   const reply = d.phase === "wrong" && d.punish[0] ? replay(d.after, [d.punish[0]])[0]?.san : "";
-  const top = `<div class="head"><h2>${tile(setName ? "n" : "p")}${esc(setName || (filter ? scopeName(filter) : "複習失誤"))}</h2><span class="mute">${setName === FRESH ? `${p.retry ? "重考" : `第 ${freshDone() + (d.phase === "done" ? 0 : 1)} 題`}，程度 ${puzzleRating()}` : setName ? `剩 ${queue.length} 題` : leftText(queue)}</span></div><div class="track"${setName === FRESH ? " hidden" : ""}><div style="width:${total ? Math.max(0, 1 - queue.filter(p => !p.retry).length / total) * 100 : 0}%"></div></div>`;
+  const top = `<div class="head"><h2>${tile(setName ? "n" : "p")}<span>${esc(setName || (filter ? scopeName(filter) : "複習失誤"))}</span>${!setName && filter.startsWith("op:") ? opEn(filter) : ""}</h2><span class="mute">${setName === FRESH ? `${p.retry ? "重考" : `第 ${freshDone() + (d.phase === "done" ? 0 : 1)} 題`}，程度 ${puzzleRating()}` : setName ? `剩 ${queue.length} 題` : leftText(queue)}</span></div><div class="track"${setName === FRESH ? " hidden" : ""}><div style="width:${total ? Math.max(0, 1 - queue.filter(p => !p.retry).length / total) * 100 : 0}%"></div></div>`;
   const from = p.ext === "lichess" ? `<p class="mute">${setName === FRESH ? p.retry ? "剛才答錯的，再試一次。" : `練「${esc(p.topic || CAT[p.cats[0]][0])}」，` : ""}難度 ${p.rating}，題目來自 lichess。</p>` : `<p class="mute">${p.ext ? "你常走到這個局面。最近一次" : ""}對 ${esc(p.g.opp)}，${esc(p.g.date)}，第 ${p.move} 手${p.spentSec != null ? `。當時想了 ${p.spentSec} 秒` : ""}。</p>`;
   let body = "", bar = "", strip = "";
   if (d.phase === "ask") {
@@ -655,7 +658,7 @@ function report() {
     ${card("領先卻沒贏", had.length ? `<p>曾經大優的 ${had.length} 盤裡，${blown.length ? `有 <b>${blown.length}</b> 盤沒贏。` : "每一盤都贏下來了。"}${late ? `下面列出有明顯失手的，其他是慢慢流失的。` : ""}</p>${blown.map(g => [g, g.mistakes.filter(m => m.wb >= .75).sort((a, b) => b.drop - a.drop)[0]]).filter(x => x[1]).slice(0, 6).map(([g, m]) => `<div class="weak"><div><b>對 ${esc(g.opp)}</b><p class="mute">${esc(g.date)}，第 ${m.move} 手<br>勝率 ${odds(m.wb)} 掉到 ${odds(m.wa)}</p></div><button data-act="convert" data-id="${esc(g.id)}" data-ply="${m.ply}">${wonBack()[m.fen] ? "✓ 再贏一次" : "把它贏下來"}</button></div>`).join("")}` : "", blown.length ? "從失手前一刻開始，跟引擎下到贏為止。" : "")}
     ${card("開局老毛病", leaks.length ? `<table><tr><th>局面</th><th>你常走</th><th>次數</th><th>平均掉勝率</th></tr>${leaks.map(o => `<tr><td>第 ${o.move} 手，${o.fen.split(" ")[1] === "w" ? "執白" : "執黑"}</td><td>${esc(o.san)}</td><td>${o.n}</td><td>${pct(o.loss)}</td></tr>`).join("")}</table><div class="row"><button data-act="leaks">練習</button></div>` : "", "同一個局面重複走出虧損的同一步。改掉一個，之後每盤都受益。")}
     ${card("執白和執黑", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每百步失誤</th></tr>${byKey(list, g => "執" + g.color).map(r => row(r)).join("")}</table>`)}
-    ${card("開局", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每百步失誤</th></tr>${byKey(list, g => g.color + "｜" + g.opening).filter(x => x[1].length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(r => row(r, true)).join("")}</table>`, "和棋算半分。盤數少的開局先別下結論。")}</div>`;
+    ${card("開局", `<table><tr><th></th><th>盤數</th><th>得分率</th><th>每百步失誤</th></tr>${byKey(list, opKey).filter(x => x[1].length > 1).sort((a, b) => b[1].length - a[1].length).slice(0, 8).map(r => row(r, true)).join("")}</table>`, "和棋算半分。盤數少的開局先別下結論。")}</div>`;
 }
 
 /* ---------- 對局與覆盤 ---------- */
@@ -753,9 +756,12 @@ const markAt = i => { const k = kindAt(i); return k === "book" ? i === bookEnd()
 let bookLib; const loadBook = () => bookLib ||= import("./openings.js").then(m => m.book, () => { bookLib = null; return () => ({ n: 0, names: [""] }); });
 /** 細算的規則改過就把 FINE 加一，舊的結果會在打開時重算 */
 const FINE = 2, graded = g => !!g.rv?.line && !g.rv.busy && g.rv.v === FINE, partial = new WeakMap();  // 算到一半離開，下次接著算
+/** 進度分兩輪各佔一半：先算每個局面，再把可疑的步算深一點。全部算完才會離開 99% */
+function progressTo(s, part) { s.pct = Math.max(s.pct || 0, Math.min(99, Math.round(part * 100))); if (G === s && s.sum && !s.stuck) { const e = $(".total .busy-text"); if (e) e.textContent = busyText(s); } }
+const busyText = s => s.stuck ? "引擎沒有回應，重新整理網頁再試一次。" : `引擎分析中 ${s.pct || 0}%`;
 /** 打開回顧時在背景把整盤細算一次：每個局面的分數、首選和次佳走法。算完存起來，下次就不用再算 */
 async function fillBest(s) {
-  const g = s.g, n = s.moves.length; if (s.filling || s.book && graded(g)) return;
+  const g = s.g, n = s.moves.length; if (s.filling || s.stuck || s.book && graded(g)) return;
   s.filling = true; const live = () => G === s && page === "games";
   try {
     s.book ||= (await loadBook())(new Chess().fen() === g.start ? s.moves : []); if (live()) drawGame({ still: true });
@@ -765,21 +771,27 @@ async function fillBest(s) {
       if (!live()) return;
       const k = rv.wp.length, fen = k ? s.moves[k - 1].after : g.start, r = plainer(fen, await ask(fen, depth, true)), w = winp(r), me = fen.split(" ")[1] === g.me;
       rv.wp.push(+(me ? w : 1 - w).toFixed(4)); rv.bm.push(r.pv[0] || ""); rv.alt.push(r.second ? [w, winp(r.second)].map(x => +x.toFixed(4)) : 0);
-      if (live() && s.sum) { const e = $(".tally .acc"); if (e) $(".total .busy-text").textContent = `引擎細看中 ${Math.round(k / n * 100)}%`; }
+      s.fails = 0; progressTo(s, k / n / 2);
     }
     g.rv = rv; g.bm = undefined;
     rv.line ||= {};
     // 改了一步的分數，隔壁那步可能也變可疑，所以找到沒有為止
     for (;;) {
       if (!live()) return;
-      const i = s.moves.findIndex((_, k) => !rv.line[k + 1] && WEAK.includes(kindAt(k + 1))) + 1; if (!i) break;
+      const todo = s.moves.map((_, k) => k + 1).filter(k => !rv.line[k] && WEAK.includes(kindAt(k))), done = Object.keys(rv.line).length, i = todo[0]; if (!i) break;
+      progressTo(s, .5 + done / (done + todo.length) / 2);
       const m = s.moves[i - 1], me = m.color === g.me, a = plainer(m.before, await ask(m.before, depth + 2, true)), b = await ask(m.after, depth + 2, true); if (!live()) return;
       const wa = winp(a), wb = 1 - winp(b); rv.wp[i - 1] = +(me ? wa : 1 - wa).toFixed(4); rv.wp[i] = +(me ? wb : 1 - wb).toFixed(4); rv.bm[i - 1] = a.pv[0] || ""; if (a.second) rv.alt[i - 1] = [wa, winp(a.second)].map(x => +x.toFixed(4));
-      const cut = x => ({ cp: x.cp, mate: x.mate, pv: x.pv.slice(0, 8) }); rv.line[i] = [cut(a), cut(b)];
+      const cut = x => ({ cp: x.cp, mate: x.mate, pv: x.pv.slice(0, 8) }); rv.line[i] = [cut(a), cut(b)]; s.fails = 0;
       const bad = badAt(i); if (bad && a.pv[0] !== uci(m) && winp(a) - (1 - winp(b)) >= .1) retell(bad, a, b, m, s.moves[i - 2]);
     }
     delete rv.busy; G.kinds = []; said.clear(); studied.clear(); await saveGame(user, g); if (live() && !scrub) drawGame({ still: true });
-  } catch {} finally { s.filling = false; }
+  } catch (err) {
+    // 引擎出錯就換一個新的，從停下來的地方接著算；連續三次都不行才說出來
+    console.warn("引擎分析中斷", err); s.fails = (s.fails || 0) + 1;
+    if (s.fails < 3) setTimeout(() => live() && fillBest(s), 300);
+    else { s.stuck = true; const e = G === s && $(".total .busy-text"); if (e) e.textContent = busyText(s); }
+  } finally { s.filling = false; }
 }
 /** 細算之後，失誤的正解跟著更新，回顧和練習看到的才會是同一步 */
 function retell(bad, a, b, m, prev) {
@@ -821,11 +833,11 @@ function whyBad(m, prev, v, bad, mine, k) {
 const flipYou = t => t.replace(/對手|你/g, w => w === "你" ? "對手" : "你");
 const said = new Map();
 /** 開局名稱做成按鈕，點了有解釋 */
-const openingLink = i => { const n = G.book?.names[Math.min(i, G.book.n)]; if (!n) return ""; const o = opening(n); return `<button type="button" class="term" data-act="opening" data-i="${Math.min(i, G.book.n)}">${esc(o.zh)}${o.tail ? `（${esc(o.tail)}）` : ""}</button>`; };
+const openingLink = i => { const n = G.book?.names[Math.min(i, G.book.n)]; if (!n) return ""; const o = opening(n); return `<button type="button" class="term" data-act="opening" data-i="${Math.min(i, G.book.n)}">${esc(o.zh)}</button>`; };
 function bookText(i) {
   const b = G.book; if (!b?.n || i > b.n + 1) return "";
   if (i === b.n + 1) return b.n > 2 ? "從這步開始離開開局譜。" : "";
-  return b.names[i] && b.names[i] !== b.names[i - 1] ? `這是${openingLink(i)}。` : i === b.n && b.names[i] ? `下的是${openingLink(i)}。` : "";
+  return b.names[i] && opening(b.names[i]).zh !== opening(b.names[i - 1] || "").zh ? `這是${openingLink(i)}。` : i === b.n && b.names[i] ? `下的是${openingLink(i)}。` : "";
 }
 const standing = k => ["brill", "great", "best", "book"].includes(k) ? true : WEAK.includes(k) ? false : "ok";
 /** 好棋多說一句：好在哪裡 */
@@ -1021,7 +1033,7 @@ function drawSum() {
   put(".total .say", talk + (todo(g) ? `有 ${todo(g)} 步排進練習。` : "")); put(".mini-graph", graph($(".mini-graph")));
   put(".tally", `<span></span><b>你</b><span></span><b>對手</b><span>精準度</span><b class="acc">${avg(g.me)}</b><span></span><b class="acc">${avg(foe)}</b>${Object.keys(KIND).map(t => { const wait = !ready, num = c => { const k = n[c][t] || 0, who = c === g.me ? "你" : "對手"; return `<button class="k-${t}" data-act="only" data-k="${t}" data-c="${c}" aria-label="看${who}的${KIND[t][0]}，${k} 步"${wait || !k ? " disabled" : ""}>${wait ? "…" : k}</button>`; }; return `<button class="name" data-act="kinds" title="${KIND[t][2]}">${KIND[t][0]}</button>${num(g.me)}${badgeIcon(t)}${num(foe)}`; }).join("")}`);
   const mean = a => a?.length ? a.reduce((x, y) => x + y, 0) / a.length : null, mark = a => { const v = mean(a); return v == null ? `<em>–</em>` : badgeIcon(v >= 95 ? "best" : v >= 88 ? "good" : v >= 78 ? "ok" : v >= 65 ? "slip" : v >= 50 ? "miss" : "blunder"); };
-  $(".busy-text").hidden = ready; put(".from", `${esc(g.date)}，執${g.color}，${G.book?.n ? openingLink(G.book.n) || esc(opName(g.opening)) : esc(opName(g.opening))}`);
+  $(".busy-text").hidden = ready; put(".busy-text", busyText(G)); put(".from", `${esc(g.date)}，執${g.color}，${G.book?.n && openingLink(G.book.n) || esc(opName(g.opening))} ${opEn(G.book?.names[G.book.n] || g.opening)}`);
   put(".parts", PHASES.map(f => `<span>${f}</span>${mark(part[g.me][f])}<span></span>${mark(part[foe][f])}`).join(""));
   syncBar(); keepHash();
 }
@@ -1289,7 +1301,7 @@ const PAGES = { today, drill: drillPage, report, games: gamesPage, settings, pri
 function syncBar() {
   const on = !!$("#board"), h = $("#panel .head h2"), r = $("#panel .head .mute");
   document.body.classList.toggle("focus", on); $("#bar").hidden = !on;
-  if (on) { $("#bar b").textContent = h?.textContent || ""; $("#bar span").textContent = r?.textContent || ""; const x = $(".rev #panel .extra"); $("#bar .dots").hidden = !x || G?.sum && x.getClientRects().length > 0 && x.getBoundingClientRect().height > 20; }
+  if (on) { const en = h?.querySelector(".en"); $("#bar b").innerHTML = h ? esc(en ? h.textContent.slice(0, -en.textContent.length) : h.textContent) + (en ? `<small class="en">${esc(en.textContent)}</small>` : "") : ""; $("#bar span").textContent = r?.textContent || ""; const x = $(".rev #panel .extra"); $("#bar .dots").hidden = !x || G?.sum && x.getClientRects().length > 0 && x.getBoundingClientRect().height > 20; }
 }
 let lastPage = "";
 function render() {

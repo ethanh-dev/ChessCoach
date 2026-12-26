@@ -467,10 +467,10 @@ Vienna Game:Vienna Gambit|維也納棄兵|白方用 f4 搶攻。黑方最好用 
 Vienna Game:Mieses Variation|米澤斯變例|白方用 g3、Bg2 側翼出象，穩健。
 Vienna Game:Paulsen Variation|保爾森變例|白方用 g3 側翼出象，慢慢加壓中心。
 Vienna Game:Hamppe-Meitner Variation|漢佩邁特納變例|白方用 Na4 攻擊 c5 的象。
-Zukertort Opening:Kingside Fianchetto|g6 側翼出象|黑方用 g6 準備 Bg7，保留各種擺法。
+Zukertort Opening:Kingside Fianchetto|王翼側翼出象|黑方用 g6 準備 Bg7，保留各種擺法。
 Zukertort Opening:Sicilian Invitation|邀請西西里|黑方用 c5，白方走 e4 就轉成西西里防禦。
 Zukertort Opening:Queen's Gambit Invitation|邀請后翼棄兵|黑方用 e6 準備 d5。
-Zukertort Opening:Queenside Fianchetto Variation|b6 側翼出象|黑方用 b6 把象放到 b7，控制 e4。
+Zukertort Opening:Queenside Fianchetto Variation|后翼側翼出象|黑方用 b6 把象放到 b7，控制 e4。
 Zukertort Opening:Black Mustang Defense|黑野馬防禦|黑方用 Nc6 出馬，準備 e5 或 d5。
 Zukertort Opening:Tennison Gambit|坦尼森棄兵|白方讓黑方吃 e4，再用 Ng5 追討並設陷阱。黑方小心出子就好。
 Zukertort Opening:Old Indian Attack|老式印度攻擊|白方用 d3 保守出子，之後常推 e4。
@@ -516,9 +516,35 @@ Zukertort Opening:Dutch Variation|荷蘭變例|黑方用 f5 控制 e4，想在�
 `;
 const INFO = new Map(T.trim().split("\n").map(l => { const [k, zh, text] = l.split("|"); return [k, { zh, text }]; }));
 const family = f => INFO.get(f) || INFO.get(f.replace(/,? (?:with|Accepted|Declined).*$/, "")) || INFO.get(f.split(",")[0]);
-/** 英文全名 → { zh, en, notes: [[名稱, 說明]…] }；變例沒有中文就保留原名 */
+/** chess.com 的名稱沒有撇號、連字號和重音，字尾也常不同（Ruy Lopez Opening），所以拿掉這些差別再比 */
+const bare = s => s.normalize("NFD").replace(/[\u0300-\u036f'’.]/g, "").replace(/[-_]/g, " ").toLowerCase().replace(/\s+/g, " ").trim();
+const stem = s => bare(s).replace(/s\b/g, "").replace(/ (?:opening|defense|defence|game|gambit|attack|system)$/, "");
+const ALIAS = new Map(Object.entries({
+  "queens pawn opening": "Queen's Pawn Game", "queens pawn defense": "Queen's Pawn Game", "kings pawn opening": "King's Pawn Game", "kings pawn defense": "King's Pawn Game", "kings pawn": "King's Pawn Game", "queens gambit": "Queen's Gambit", "kings gambit": "King's Gambit",
+  "giuoco piano": "Italian Game", "giuoco piano game": "Italian Game", "giuoco pianissimo": "Italian Game", "evans gambit": "Italian Game", "two knights defense": "Italian Game", "hungarian defense": "Italian Game",
+  "spanish game": "Ruy Lopez", "spanish opening": "Ruy Lopez", "berlin defense": "Ruy Lopez", "russian game": "Petrov's Defense", "petroff defense": "Petrov's Defense", "center counter defense": "Scandinavian Defense", "scotch gambit": "Scotch Game", "goring gambit": "Scotch Game",
+  "closed sicilian": "Sicilian Defense", "closed sicilian defense": "Sicilian Defense", "old sicilian": "Sicilian Defense", "smith morra gambit": "Sicilian Defense",
+  "kings fianchetto opening": "Hungarian Opening", "benko opening": "Hungarian Opening", "nimzowitsch larsen attack": "Nimzo-Larsen Attack", "larsen opening": "Nimzo-Larsen Attack", "sokolsky opening": "Polish Opening", "orangutan opening": "Polish Opening", "dunst opening": "Van Geet Opening", "queens knight opening": "Van Geet Opening",
+  "budapest gambit": "Indian Defense", "budapest defense": "Indian Defense", "indian game": "Indian Defense", "old benoni defense": "Benoni Defense", "modern benoni defense": "Benoni Defense", "benoni": "Benoni Defense", "volga gambit": "Benko Gambit", "stonewall attack": "Queen's Pawn Game", "blackmar gambit": "Blackmar-Diemer Gambit", "diemer duhm gambit": "Queen's Pawn Game", "veresov attack": "Richter-Veresov Attack", "jobava london system": "Rapport-Jobava System",
+  "queens gambit refused": "Queen's Gambit Declined", "albin countergambit": "Queen's Gambit Declined", "chigorin defense": "Queen's Gambit Declined", "baltic defense": "Queen's Gambit Declined", "symmetrical defense": "Queen's Gambit Declined", "east indian game": "East Indian Defense", "old indian": "Old Indian Defense",
+  "damiano defense": "King's Knight Opening", "greco defense": "King's Knight Opening", "busch gass gambit": "King's Knight Opening", "alapin opening": "King's Pawn Game", "napoleon attack": "King's Pawn Game", "wayward queen attack": "King's Pawn Game", "parham attack": "King's Pawn Game", "three knights game": "Three Knights Opening", "four knights opening": "Four Knights Game", "inverted hungarian opening": "King's Pawn Game",
+  "durkin opening": "Sodium Attack", "desprez opening": "Kádas Opening", "gedult opening": "Barnes Opening", "corn stalk defense": "Ware Defense",
+}));
+for (const k of INFO.keys()) if (!k.includes(":")) ALIAS.set(bare(k), ALIAS.get(bare(k)) || k);
+const STEM = new Map(); for (const k of [...INFO.keys(), ...ALIAS.keys()]) if (!k.includes(":") && !STEM.has(stem(k))) STEM.set(stem(k), ALIAS.get(k) || k);
+/** 完全對得上最好；不行就從後面一個字一個字拿掉再找 */
+const canon = f => { for (let w = f.split(/[\s,-]+/); w.length > 1; w = w.slice(0, -1)) { const n = w.join(" "), k = ALIAS.get(bare(n)) || STEM.get(stem(n)); if (k) return k; } return ALIAS.get(bare(f)) || STEM.get(stem(f)) || ""; };
+const ZH = new Map(); for (const [k, v] of INFO) if (!k.includes(":") && !ZH.has(v.zh)) ZH.set(v.zh, k);
+export const OTHER = "其他開局";
+/** 開局的大類：{ zh, en }。畫面上一律用中文，英文只放在點進去之後。給中文也查得回英文 */
+export function openFamily(name) {
+  if (/[\u4e00-\u9fff]/.test(name)) return { zh: name, en: ZH.get(name) || "" };
+  const fam = name.split(":")[0].trim(), k = canon(fam), a = INFO.get(k) || family(fam);
+  return a ? { zh: a.zh, en: k || fam } : { zh: OTHER, en: "" };
+}
+/** 英文全名 → { zh, en, notes: [[名稱, 說明]…] } */
 export function opening(name) {
-  const [fam, rest = ""] = name.split(/: (.*)/), a = family(fam), parts = rest ? rest.split(", ") : [];
-  const known = parts.map(p => INFO.get(`${fam}:${p}`)).filter(Boolean).pop(), tail = parts.length && !known ? parts[0] : "";
-  return { en: name, zh: (a?.zh || fam) + (known ? `的${known.zh}` : ""), tail, notes: [a && [a.zh, a.text], known && [known.zh, known.text]].filter(Boolean) };
+  const [fam, rest = ""] = name.split(/: (.*)/), a = family(fam) || INFO.get(canon(fam)), parts = rest ? rest.split(", ") : [];
+  const known = parts.map(p => INFO.get(`${fam}:${p}`)).filter(Boolean).pop();
+  return { en: name, zh: (a?.zh || OTHER) + (known ? `的${known.zh}` : ""), notes: [a && [a.zh, a.text], known && [known.zh, known.text]].filter(Boolean) };
 }
