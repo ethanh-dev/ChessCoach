@@ -1,6 +1,6 @@
-// 威脅掃描、開局老毛病、lichess 同類題、複習間隔
+// 開局老毛病、lichess 同類題、複習間隔
 import { Chess } from "./chess.js";
-import { exchange, replay, uci, VALUE } from "./analysis.js";
+import { replay, uci } from "./analysis.js";
 
 /* ---------- 複習間隔：依對錯、速度、提示調整 ---------- */
 export const intervalOf = c => c ? c.iv ?? [0, 1, 3, 7, 14, 30, 60][c.box || 0] : 0;
@@ -14,59 +14,6 @@ export function schedule(card, how) {
   else { if (how === "easy") ease = Math.min(3, ease + .1); c.iv = Math.max(iv + 1, iv * ease * (how === "easy" ? 1.3 : 1)); }
   c.iv = Math.min(120, Math.round(c.iv)); c.ease = +ease.toFixed(2); delete c.box;
   return c;
-}
-
-/* ---------- 威脅掃描 ---------- */
-/** 換對方走（空一步）。被將軍時不能空步，回傳 null */
-function pass(fen) {
-  const f = fen.split(" ");
-  if (new Chess(fen).inCheck()) return null;
-  f[1] = f[1] === "w" ? "b" : "w"; f[3] = "-";
-  try { return new Chess(f.join(" ")).fen(); } catch { return null; }
-}
-/** mode "mine"：我哪些子會被吃虧地吃掉；"foe"：我能賺到對手哪些子 */
-export function targets(fen, mode) {
-  const f = mode === "mine" ? pass(fen) : fen; if (!f) return null;
-  const c = new Chess(f), out = [];
-  for (const m of c.moves({ verbose: true })) if (m.captured && !m.flags.includes("e") && !out.includes(m.to) && exchange(f, m.to) > 0) out.push(m.to);
-  // 箭頭畫吃完賺最多的那顆子，一樣多就用比較小的子
-  const best = s => c.moves({ verbose: true }).filter(m => m.to === s && m.captured).map(m => [m.from, VALUE[m.captured] - exchange(m.after, s), VALUE[m.piece]]).sort((a, b) => b[1] - a[1] || a[2] - b[2])[0][0];
-  return { squares: out, from: Object.fromEntries(out.map(s => [s, best(s)])) };
-}
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]]; } return a; };
-/**
- * 用引擎核對答案。換子算出來「會賺」的，吃完必須真的比較好；沒列出的，吃了不能暗藏便宜。
- * 有爭議的題目回傳 false，直接不出。
- */
-export async function verified(q, ask) {
-  const swap = f => { const p = f.split(" "); p[1] = p[1] === "w" ? "b" : "w"; p[3] = "-"; return p.join(" "); };
-  const other = swap(q.fen), hit = q.mode === "mine" ? other : q.fen, calm = q.mode === "mine" ? q.fen : other;
-  let c; try { new Chess(calm); c = new Chess(hit); } catch { return false; }
-  if (new Chess(q.fen).inCheck()) return false;
-  const cp = r => r.mate != null ? (r.mate > 0 ? 2000 : -2000) : Math.max(-2000, Math.min(2000, r.cp));
-  const base = -cp(await ask(calm, 12)); if (Math.abs(base) > 1200) return false;
-  const best = {};
-  for (const m of c.moves({ verbose: true })) if (m.captured && !m.flags.includes("e")) best[m.to] = Math.max(best[m.to] ?? -9999, -cp(await ask(m.after, 12)));
-  return Object.entries(best).every(([s, v]) => q.squares.includes(s) ? v >= base + 70 : v <= base + 90);
-}
-/** 從自己的對局出題，優先挑你真的漏看過的局面 */
-export function scanSet(games, n = 10) {
-  const missed = shuffle(games.flatMap(g => g.mistakes.filter(m => m.cats.some(c => ["left", "m:hang"].includes(c))).map(m => ({ fen: m.fen, mode: m.cats.includes("left") ? "mine" : "foe", last: m.last, g, me: g.me }))));
-  const random = shuffle([...games.slice(0, 60), ...games.slice(0, 60)]).map((g, i) => {
-    const moves = replay(g.start, g.uci), pool = moves.filter((m, k) => m.color === g.me && k > 9), m = pool[Math.random() * pool.length | 0];
-    return m && { fen: m.before, mode: i % 3 ? "mine" : "foe", last: g.uci[moves.indexOf(m) - 1], g, me: g.me };
-  }).filter(Boolean);
-  const out = [], seen = new Set(); let empty = 0;
-  const take = (list, max) => { for (const q of list) {
-    if (out.length >= max) return;
-    if (seen.has(q.fen)) continue;
-    const t = targets(q.fen, q.mode); if (!t || t.squares.length > 4) continue;
-    if (!t.squares.length && empty >= n * .2) continue;
-    if (!t.squares.length) empty++;
-    seen.add(q.fen); out.push({ ...q, ...t });
-  } };
-  for (let i = 1; out.length < n && i < 8; i++) { take(missed.splice(0, 6), Math.min(n, out.length + 3)); take(random.splice(0, 10), Math.min(n, out.length + 3)); }
-  return out;
 }
 
 /* ---------- 開局老毛病：同一局面反覆走出虧損的同一步 ---------- */

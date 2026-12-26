@@ -185,6 +185,7 @@ th{color:var(--mute);font-weight:400}
  .step button:hover:not(:disabled){background:var(--panel)}.step button:hover:not(:disabled) .do{background:#686259}
  .recent{padding:18px 20px 12px}.recent .row{display:none}.recent .accts.wide,.recent .sync-text,.recent .sync-bar{display:none}
  .recent .game:nth-of-type(n+5){display:none}
+ .rack:not(:has(>:nth-child(2)))+.recent .game:nth-of-type(-n+6){display:grid}
  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}.cards .card{margin:0}
 }
 /* 棋盤和說明並排：說明欄跟棋盤一樣高 */
@@ -355,7 +356,7 @@ th{white-space:nowrap}
 @media(max-width:340px){.focus .info p{font-size:14px}.focus .info .scrub+p{display:none}.verdict{font-size:21px}}
 .info a,.sheet a{white-space:nowrap;display:inline-block}
 .info p{text-wrap:pretty}
-@media(min-width:900px) and (min-height:861px){.recent .game:nth-of-type(5){display:grid}}
+@media(max-width:899px){.recent .game:nth-of-type(n+6){display:none}}@media(min-width:900px) and (min-height:861px){.recent .game:nth-of-type(5){display:grid}.rack:not(:has(>:nth-child(2)))+.recent .game:nth-of-type(-n+8){display:grid}}
 @media(min-width:721px) and (max-width:899px){.prime .stage{max-width:min(100%,calc(var(--h) - 330px));align-self:center;margin:16px 0}}
 @media(max-width:360px){.prime h1{font-size:25px}.step button{padding:10px}.what{gap:8px}.what .tile{width:36px;height:36px}.what b{font-size:15px}}
 @media(prefers-contrast:more){:root{--mute:#fff}}

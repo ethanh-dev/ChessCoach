@@ -41,16 +41,6 @@
      "sizes": "192x192"
     }
    ]
-  },
-  {
-   "name": "威脅掃描",
-   "url": "./#scan",
-   "icons": [
-    {
-     "src": "icon-192.png",
-     "sizes": "192x192"
-    }
-   ]
   }
  ],
  "screenshots": [
