@@ -938,9 +938,22 @@ function moveRows() {
   if (G.g.result !== "?") h += `<span class="end">${G.g.result === "和" ? "½-½　和局" : `${(G.g.result === "勝") === (G.g.me === "w") ? "1-0" : "0-1"}　${G.g.result === "勝" ? "你贏了" : "你輸了"}`}</span>`;
   return h;
 }
-function graph() {
-  const g = G.g, n = g.wp.length - 1, pts = g.wp.map((_, k) => [steep(wpAt(k)), k]).map(([w, k]) => `${(k / n * 100).toFixed(2)},${(40 - w * 40).toFixed(1)}`).join(" "), [top, low] = g.me === "w" ? ["#25211d", "#f1e7d3"] : ["#f1e7d3", "#25211d"];
-  return `<svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="你的勝率走勢，左右拖可以翻看" style="background:${top}"><polygon points="0,40 ${pts} 100,40" fill="${low}"/><path d="M0 20H100" stroke="#8a8177" vector-effect="non-scaling-stroke"/></svg>${G.moves.map((_, k) => keyAt(k + 1) ? `<u data-i="${k + 1}" title="${esc(G.moves[k].san)} ${KIND[kindAt(k + 1)][1]}" style="left:${(k + 1) / n * 100}%;top:${(1 - steep(wpAt(k + 1))) * 100}%;background:${TONE[kindAt(k + 1)]}"></u>` : "").join("")}`;
+/** 圖上的點靠太近時往兩邊推開，至少留一點縫，順序不變。回傳每個點的水平位置（%） */
+function spreadDots(list, n, width) {
+  const w = Math.max(120, width || 330), pad = 5, gap = Math.min(10, (w - pad * 2) / Math.max(1, list.length - 1)), groups = [];
+  for (const i of list) {
+    let g = { items: [i], x: i / n * w };  // x：這一群的中心
+    for (let p; (p = groups.at(-1)) && g.x - (g.items.length - 1) * gap / 2 - (p.x + (p.items.length - 1) * gap / 2) < gap;) { groups.pop(); const a = p.items.length, b = g.items.length, items = [...p.items, ...g.items]; g = { items, x: items.reduce((t, k) => t + k / n * w, 0) / (a + b) }; }
+    const half = (g.items.length - 1) * gap / 2; g.x = Math.max(pad + half, Math.min(w - pad - half, g.x)); groups.push(g);
+  }
+  return new Map(groups.flatMap(g => g.items.map((i, k) => [i, (g.x + (k - (g.items.length - 1) / 2) * gap) / w * 100])));
+}
+function graph(box) {
+  const at = spreadDots(G.moves.map((_, k) => k + 1).filter(keyAt), G.g.wp.length - 1, box?.clientWidth);
+  // 點推開多少，曲線就跟著移多少，點才會剛好在線上。G.xs：每一步的水平位置（%）
+  const g = G.g, n = g.wp.length - 1, stops = [[0, 0], ...at].concat(at.has(n) ? [] : [[n, 100]]), xs = G.xs = []; for (let k = 0, j = 0; k <= n; k++) { while (j < stops.length - 2 && k > stops[j + 1][0]) j++; const [a, x] = stops[j], [b, y] = stops[j + 1] || [a + 1, x]; xs.push(x + (y - x) * (k - a) / (b - a)); }
+  const pts = g.wp.map((_, k) => [steep(wpAt(k)), k]).map(([w, k]) => `${xs[k].toFixed(2)},${(40 - w * 40).toFixed(1)}`).join(" "), [top, low] = g.me === "w" ? ["#25211d", "#f1e7d3"] : ["#f1e7d3", "#25211d"];
+  return `<svg class="graph" viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="你的勝率走勢，左右拖可以翻看" style="background:${top}"><polygon points="0,40 ${pts} 100,${(40 - steep(wpAt(n)) * 40).toFixed(1)} 100,40" fill="${low}"/><path d="M0 20H100" stroke="#8a8177" vector-effect="non-scaling-stroke"/></svg>${G.moves.map((_, k) => at.has(k + 1) ? `<u data-i="${k + 1}" title="${esc(G.moves[k].san)} ${KIND[kindAt(k + 1)][1]}" style="left:${at.get(k + 1).toFixed(2)}%;top:clamp(5px,${((1 - steep(wpAt(k + 1))) * 100).toFixed(1)}%,calc(100% - 5px));background:${TONE[kindAt(k + 1)]}"></u>` : "").join("")}`;
 }
 const START = { p: 8, n: 2, b: 2, r: 2, q: 1 }, WORTH = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 /** 名字、等級分、吃掉的子和子力差 */
@@ -994,7 +1007,7 @@ function drawGame({ slide, quick } = {}) {
   const box = $(".moves"); box.querySelector(".on")?.classList.remove("on");
   const on = box.querySelector(L ? `[data-act=lseek][data-i="${L.j}"]` : `[data-act=seek][data-i="${i}"]`); on?.classList.add("on");
   if (on) { const p = on.offsetParent === box ? on : on.parentElement, y = p.offsetTop, x = on.offsetLeft; if (y < box.scrollTop + 30 || y + p.offsetHeight > box.scrollTop + box.clientHeight - 30) box.scrollTop = y - box.clientHeight / 2 + 17; if (!spin?.moved) middle(box, on, slide); } else if (!L && !spin?.moved) box.scrollTo(0, 0);
-  put(".scrub>div", graph()); const now = $(".now"); now.style.left = i / (g.wp.length - 1) * 100 + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - steep(wpAt(i))) * 100 + "%");
+  put(".scrub>div", graph($(".scrub>div"))); const now = $(".now"); now.style.left = G.xs[i] + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - steep(wpAt(i))) * 100 + "%");
   put(".bar-main", `${navBtn("first", "第一步", L || i > 0)}${navBtn("prev", "上一步", L || i > 0)}${navBtn("play", G.play ? "暫停" : "播放", G.play || !L && i < moves.length, G.play ? "pause" : "play")}${navBtn("next", "下一步", L ? !last : i < moves.length)}${navBtn("last", "最後一步", !L && i < moves.length)}`);
   syncBar(); keepHash(); if (!quick && !G.timer) tell($(".coach").innerText.replace(/\s+/g, " "));
   if (m && !L && !v && !quick) studySoon();
@@ -1009,7 +1022,7 @@ function drawSum() {
   const slips = moves.map((m, k) => k + 1).filter(k => mineAt(k) && heavy(kindAt(k))).sort((a, b) => costAt(b) - costAt(a)), top = slips[0], num = k => +moves[k - 1].before.split(" ")[5];
   const talk = top ? `最關鍵的是第 ${num(top)} 手 <b>${esc(moves[top - 1].san)}</b>，你的勝率從 ${odds(wpAt(top - 1))} 變成 ${odds(wpAt(top))}。` : g.result === "負" ? "這盤你沒有單一的大失誤，是慢慢累積輸掉的。" : "這盤你沒有明顯的失誤，走得很穩。";
   if (!$("#panel .total")) $("#panel").innerHTML = `<div class="head"><button class="arrow" data-act="back" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${g.result}　對 ${esc(g.opp)}</h2>${MORE}</div><div class="info total"><div class="coach"><p class="say"></p></div><div class="mini-graph"></div><div class="tally"></div><p class="mute busy-text"></p><div class="tally parts"></div><p class="mute from"></p></div><div class="bar-main"><button class="primary" data-act="review">開始回顧</button></div><div class="extra">${gameExtra(g)}</div>`;
-  put(".total .say", talk + (todo(g) ? `有 ${todo(g)} 步排進練習。` : "")); put(".mini-graph", graph());
+  put(".total .say", talk + (todo(g) ? `有 ${todo(g)} 步排進練習。` : "")); put(".mini-graph", graph($(".mini-graph")));
   put(".tally", `<span></span><b>你</b><span></span><b>對手</b><span>精準度</span><b class="acc">${avg(g.me)}</b><span></span><b class="acc">${avg(foe)}</b>${Object.keys(KIND).map(t => { const wait = !ready, num = c => { const k = n[c][t] || 0, who = c === g.me ? "你" : "對手"; return `<button class="k-${t}" data-act="only" data-k="${t}" data-c="${c}" aria-label="看${who}的${KIND[t][0]}，${k} 步"${wait || !k ? " disabled" : ""}>${wait ? "…" : k}</button>`; }; return `<button class="name" data-act="kinds" title="${KIND[t][2]}">${KIND[t][0]}</button>${num(g.me)}${badgeIcon(t)}${num(foe)}`; }).join("")}`);
   const mean = a => a?.length ? a.reduce((x, y) => x + y, 0) / a.length : null, mark = a => { const v = mean(a); return v == null ? `<em>–</em>` : badgeIcon(v >= 95 ? "best" : v >= 88 ? "good" : v >= 78 ? "ok" : v >= 65 ? "slip" : v >= 50 ? "miss" : "blunder"); };
   $(".busy-text").hidden = ready; put(".from", `${esc(g.date)}，執${g.color}，${G.book?.n ? openingLink(G.book.n) || esc(opName(g.opening)) : esc(opName(g.opening))}`);
@@ -1029,16 +1042,18 @@ function studySoon() {
 /** 在勝率圖上拖：棋盤和說明跟著換 */
 let scrub = null;
 /** 圓點擠在一起時，選離手指最近的那個 */
+/** 圖上這個水平位置（0～1）是第幾步 */
+const stepAt = f => { let b = 0; G.xs.forEach((x, k) => { if (Math.abs(x - f * 100) < Math.abs(G.xs[b] - f * 100)) b = k; }); return Math.min(b, G.moves.length); };
 const nearDot = (el, e) => +[...el.querySelectorAll("u")].map(u => { const b = u.getBoundingClientRect(); return [Math.hypot(b.left + b.width / 2 - e.clientX, b.top + b.height / 2 - e.clientY), u.dataset.i]; }).sort((a, b) => a[0] - b[0])[0][1];
 function scrubTo(e, dot) {
-  const n = G.g.wp.length - 1, i = dot ? nearDot(scrub.el, e) : Math.max(0, Math.min(G.moves.length, Math.round((e.clientX - scrub.r.left) / scrub.r.width * n)));
+  const i = dot ? nearDot(scrub.el, e) : stepAt((e.clientX - scrub.r.left) / scrub.r.width);
   if (i === G.i && scrub.moved) return;
   G.i = i; scrub.moved = true; drawGame({ quick: true });
 }
 document.addEventListener("pointerdown", e => { const el = e.target.closest?.(".scrub"); if (!el || !G || e.button) return; halt(); G.line = null; scrub = { el, r: el.getBoundingClientRect(), from: G.i }; try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add("held"); scrub.x = e.clientX; scrubTo(e, e.target.closest("u")); });
 document.addEventListener("pointermove", e => { if (scrub && (scrub.drag ||= Math.abs(e.clientX - scrub.x) > 3)) scrubTo(e); });
 /** 總結頁的圖：點哪裡就從哪一步開始看 */
-document.addEventListener("click", e => { const el = e.target.closest?.(".mini-graph"); if (!el || !G?.sum) return; const b = el.getBoundingClientRect(); const dot = e.target.closest("u"); const i = dot ? nearDot(el, e) : Math.round((e.clientX - b.left) / b.width * (G.g.wp.length - 1)); enter(i); seek(i); });
+document.addEventListener("click", e => { const el = e.target.closest?.(".mini-graph"); if (!el || !G?.sum) return; const b = el.getBoundingClientRect(); const dot = e.target.closest("u"); const i = dot ? nearDot(el, e) : stepAt((e.clientX - b.left) / b.width); enter(i); seek(i); });
 for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { if (!scrub) return; scrub.el.classList.remove("held"); const f = scrub.from; scrub = null; if (G && page === "games") { if (f !== G.i) moveSound(G.moves[G.i - 1]); drawGame(); } });
 /* ---------- 橫的棋譜條 ----------
    目前這一步永遠在正中間；用手滑動時，滑到中間的那一步就是目前這一步，棋盤跟著走 */
@@ -1087,7 +1102,7 @@ document.addEventListener("scroll", e => {
 /** 點一下是直接選，不是滑動 */
 document.addEventListener("click", () => { if (spin) { clearTimeout(spin.t); cancelAnimationFrame(spin.draw); spin = null; } }, true);
 /** 轉方向、字型載入後寬度會變，重新擺到中間 */
-addEventListener("resize", () => requestAnimationFrame(() => { if (page === "drill") fitTips(); const el = document.querySelector(".strip .line"), on = el?.querySelector(".on"); if (on && !spin && barOf(on)) middle(el, on); }));
+addEventListener("resize", () => requestAnimationFrame(() => { if (page === "drill") fitTips(); for (const e of document.querySelectorAll(".scrub>div,.mini-graph")) if (G && !scrub) { const h = graph(e); if (e._h !== h) { e.innerHTML = h; e._h = h; } } const el = document.querySelector(".strip .line"), on = el?.querySelector(".on"); if (on && !spin && barOf(on)) middle(el, on); }));
 const seek = (i, still) => { halt(); const p = G.line ? -1 : G.i; G.line = null; G.i = Math.max(0, Math.min(G.moves.length, i)); if (p !== G.i) moveSound(G.moves[G.i - 1]); drawGame({ slide: !still && p === G.i - 1 }); };
 
 /* ---------- 跟引擎下 ---------- */

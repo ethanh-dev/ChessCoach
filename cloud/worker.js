@@ -20,15 +20,16 @@ const sha = async s => b64(await crypto.subtle.digest("SHA-256", enc.encode(s)))
 
 class Fail extends Error { constructor(status, code) { super(code); this.status = status; } }
 
-let ready;
-const setup = db => ready ||= db.batch([
+/** 建資料表。只在資料表不存在時才跑：以前每次連線都先等它，而且結果共用，壞一次會連累後面所有連線 */
+const setup = db => db.batch([
   "CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, rev INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS identities (provider TEXT, sub TEXT, user TEXT NOT NULL, name TEXT, PRIMARY KEY (provider, sub))",
   "CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT NOT NULL, expires INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS docs (user TEXT, key TEXT, rev INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (user, key))",
   "CREATE INDEX IF NOT EXISTS docs_rev ON docs (user, rev)",
-].map(q => db.prepare(q))).catch(e => { ready = null; throw e; });
+].map(q => db.prepare(q)));
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
 
 /* 一次性票券：登入狀態、登入代碼、連結帳號 */
 async function putTicket(db, kind, data, ms) {
@@ -168,33 +169,41 @@ async function push(env, user, req) {
 }
 
 export default {
+  /** 資料表還沒建就建好再做一次；讀取遇到資料庫暫時出錯，等一下再試一次 */
   async fetch(req, env) {
-    const url = new URL(req.url), origin = new URL(env.APP_URL || APP).origin, path = url.pathname, route = req.method + " " + path;
-    const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE", "Access-Control-Max-Age": "86400", "Cache-Control": "no-store", Vary: "Origin" };
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-    try {
-      if (!env.DB) throw new Fail(500, "no_database");
-      await setup(env.DB);
-      if (route === "GET /") return Response.json({ app: "chess-weakness-cloud", database: true, google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), redirect: redirectOf(url, "google") }, { headers: cors });
-      let m;
-      if (req.method === "GET" && (m = path.match(/^\/login\/(\w+)$/))) return await login(env, url, m[1]);
-      if (req.method === "GET" && (m = path.match(/^\/callback\/(\w+)$/)) && PROVIDERS[m[1]]) return await callback(env, url, m[1]);
-      let out;
-      if (route === "POST /session") out = await session(env, req);
-      else {
-        const { user, hash } = await auth(env, req), db = env.DB;
-        if (route === "GET /me") out = { accounts: (await db.prepare("SELECT provider, name FROM identities WHERE user = ?").bind(user).all()).results };
-        else if (route === "POST /link") out = { ticket: await putTicket(db, "link", { user }, 2 * 60e3) };
-        else if (route === "GET /sync") out = await pull(env, user, url);
-        else if (route === "PUT /sync") out = await push(env, user, req);
-        else if (route === "DELETE /session") { await db.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash).run(); out = {}; }
-        else if (route === "DELETE /me") { await db.batch(["docs", "sessions", "identities"].map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(user)).concat(db.prepare("DELETE FROM users WHERE id = ?").bind(user))); out = {}; }
-        else throw new Fail(404, "not_found");
-      }
-      return Response.json(out, { headers: cors });
-    } catch (e) {
-      if (!(e instanceof Fail)) console.error(e);
-      return Response.json({ error: e instanceof Fail ? e.message : "server" }, { status: e.status || 500, headers: cors });
-    }
+    const spare = req.clone(), first = await handle(req, env);
+    if (!first.crash) return first.res;
+    if (/no such table/.test(first.crash)) await setup(env.DB).catch(() => {}); else if (req.method === "GET" && new URL(req.url).pathname === "/sync") await wait(150); else return first.res;
+    return (await handle(spare, env)).res;
   },
 };
+
+async function handle(req, env) {
+  const url = new URL(req.url), origin = new URL(env.APP_URL || APP).origin, path = url.pathname, route = req.method + " " + path;
+  const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE", "Access-Control-Max-Age": "86400", "Cache-Control": "no-store", Vary: "Origin" };
+  if (req.method === "OPTIONS") return { res: new Response(null, { status: 204, headers: cors }) };
+  try {
+    if (!env.DB) throw new Fail(500, "no_database");
+    if (route === "GET /") { await env.DB.prepare("SELECT 1 FROM users LIMIT 1").first(); return { res: Response.json({ app: "chess-weakness-cloud", database: true, google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), redirect: redirectOf(url, "google") }, { headers: cors }) }; }
+    let m;
+    if (req.method === "GET" && (m = path.match(/^\/login\/(\w+)$/))) return { res: await login(env, url, m[1]) };
+    if (req.method === "GET" && (m = path.match(/^\/callback\/(\w+)$/)) && PROVIDERS[m[1]]) return { res: await callback(env, url, m[1]) };
+    let out;
+    if (route === "POST /session") out = await session(env, req);
+    else {
+      const { user, hash } = await auth(env, req), db = env.DB;
+      if (route === "GET /me") out = { accounts: (await db.prepare("SELECT provider, name FROM identities WHERE user = ?").bind(user).all()).results };
+      else if (route === "POST /link") out = { ticket: await putTicket(db, "link", { user }, 2 * 60e3) };
+      else if (route === "GET /sync") out = await pull(env, user, url);
+      else if (route === "PUT /sync") out = await push(env, user, req);
+      else if (route === "DELETE /session") { await db.prepare("DELETE FROM sessions WHERE hash = ?").bind(hash).run(); out = {}; }
+      else if (route === "DELETE /me") { await db.batch(["docs", "sessions", "identities"].map(t => db.prepare(`DELETE FROM ${t} WHERE user = ?`).bind(user)).concat(db.prepare("DELETE FROM users WHERE id = ?").bind(user))); out = {}; }
+      else throw new Fail(404, "not_found");
+    }
+    return { res: Response.json(out, { headers: cors }) };
+  } catch (e) {
+    const crash = e instanceof Fail ? "" : `${e?.message || e}`;
+    if (crash) console.error(JSON.stringify({ route, crash, cause: `${e?.cause?.message || ""}` }));
+    return { crash, res: Response.json({ error: crash ? "server" : e.message }, { status: e.status || 500, headers: cors }) };
+  }
+}

@@ -401,9 +401,9 @@ th{white-space:nowrap}
 .var{display:flex}.var>*{flex:none!important}.dot{width:10px;height:10px;border-radius:50%;background:#a79f93;justify-self:center}
 .scrub{flex:none;position:relative;cursor:default;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .scrub>div,.mini-graph{position:relative}.graph{height:64px;pointer-events:none;border-radius:6px}
-.scrub u,.mini-graph u{position:absolute;width:9px;height:9px;margin:-4.5px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,255,255,.85);cursor:pointer}.scrub u::after,.mini-graph u::after{content:"";position:absolute;inset:-7px;border-radius:50%}
+.scrub u,.mini-graph u{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;cursor:pointer}.scrub u::after,.mini-graph u::after{content:"";position:absolute;inset:-7px;border-radius:50%}
 @media(hover:hover){.scrub u:hover,.mini-graph u:hover{transform:scale(1.5);z-index:2}}
-.now{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--k);pointer-events:none}.now::after{content:"";position:absolute;left:50%;top:var(--y);width:14px;height:14px;margin:-7px;border-radius:50%;background:var(--k);border:2.5px solid #fff}.held .now::after{transform:scale(1.25)}
+.now{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--k);pointer-events:none}.now::after{content:"";position:absolute;left:50%;top:clamp(5px,var(--y),calc(100% - 5px));width:11px;height:11px;margin:-5.5px;border-radius:50%;background:var(--k)}.held .now::after{transform:scale(1.25)}
 .rev .scrub{margin:12px 0 0}
 .rev .bar-main{display:flex;gap:6px;margin-top:12px;min-height:0}.rev .bar-main .arrow{flex:1 1 0;min-height:46px}.rev .bar-main svg{stroke-linecap:round;stroke-linejoin:round}.n-play svg{fill:currentColor}
 .rev .extra{flex:none}.rev:not(.sum) .extra{display:none}.rev .head .dots{margin:0 -12px 0 0}.rev .extra .more{margin-top:8px;padding-top:4px;position:static}.side .more .btn{flex-direction:column;gap:4px;min-height:56px;padding:6px 2px;background:none;font-weight:500;font-size:14px;line-height:1.3;white-space:nowrap}
@@ -424,7 +424,7 @@ th{white-space:nowrap}
  .split .stage{max-width:none}.side{padding:16px 18px}
  .rev{--wh:32px;--bw:calc(var(--h) - 24px - var(--wh)*2 + var(--eb) + var(--eg))}.rev .info{display:block}.rev .side{padding:10px 14px 14px}
 }
-@media(min-width:1181px) and (min-height:700px){.tally button{min-height:29px;font-size:17px}.tally .mark{width:25px;height:29px}.rev .graph{height:80px}.scrub u,.mini-graph u{width:12px;height:12px;margin:-6px}}
+@media(min-width:1181px) and (min-height:700px){.tally button{min-height:29px;font-size:17px}.tally .mark{width:25px;height:29px}.rev .graph{height:80px}}
 @media(min-width:1440px){.rev .coach .say{min-height:2lh}}
 /* 完整走法表：電腦和橫放平板 */
 @media(min-width:1181px),(min-width:900px) and (min-height:501px) and (orientation:landscape){
