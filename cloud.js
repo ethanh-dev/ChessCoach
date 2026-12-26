@@ -69,6 +69,8 @@ export function mergeState(a, b) {
     return ta !== tb ? (ta > tb ? va : vb) : [va, vb].sort().at(-1);
   };
   const late = (x, y) => !x?.d || (y?.d && y.d > x.d) ? y : !y?.d || x.d > y.d ? x : { ...x, ...y };
+  // 看過哪些新對局：兩邊合起來，比較舊的那段都算看過
+  const seenBoth = (p, q) => { if (!p?.since || !q?.since) return p?.since ? p : q?.since ? q : null; const since = p.since > q.since ? p.since : q.since, both = k => Object.fromEntries(Object.entries(union(p[k], q[k])).filter(([, t]) => t >= since)); return { since, seen: both("seen"), past: both("past") }; };
   const opt = newer(a, b, "optsAt"), rate = newer(a, b, "prateAt"), base = !a.user ? b : !b.user ? a : a.since !== b.since ? ((a.since || Infinity) < (b.since || Infinity) ? a : b) : a.user <= b.user ? a : b;
   return {
     v: 1, user: base.user, since: base.user ? base.since : 0,
@@ -77,6 +79,7 @@ export function mergeState(a, b) {
     cards: union(a.cards, b.cards, card), log: union(a.log, b.log, (m = 0, n = 0) => Math.max(m, n)), extra: union(a.extra, b.extra),
     trained: mergeTrained(a.trained, b.trained),
     won: union(a.won, b.won), seen: uniq([...(a.seen || []), ...(b.seen || [])]).slice(-1500), day: late(a.day, b.day) || {},
+    look: seenBoth(a.look, b.look),
     scan: uniq([...(a.scan || []), ...(b.scan || [])]).sort((x, y) => (x[4] || 0) - (y[4] || 0) || String(x[0]).localeCompare(y[0])).slice(-60),
   };
 }

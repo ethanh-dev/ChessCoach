@@ -499,3 +499,18 @@ label.tick.tick.tick{position:absolute;inset:0;display:block;min-height:0;margin
 :is(.look,.bar-main) button:has(>.tick){position:relative}
 .tick-pad{position:absolute;inset:0;overflow:clip;pointer-events:none;opacity:0}.tick-pad[hidden]{display:none}
 .tick-pad>input{position:absolute;top:0;width:400%!important;height:100%!important;margin:0!important;direction:ltr;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+
+/* 首頁的新對局 */
+.prime .go p{margin:0}.prime .cause,.prime .rest{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px!important;font-size:15px}
+.prime .cause{padding:10px 10px 10px 14px;background:var(--well);border-radius:10px}.prime .cause button{flex:none;padding:8px 14px;white-space:nowrap}
+.prime .rest a{padding:10px 0}.prime .rest .plain{color:var(--mute);font-weight:400;padding:8px 0 8px 14px}
+.game .new{display:inline-block;margin-left:8px;padding:0 7px;border-radius:6px;background:var(--gold);color:#2a170c;font-size:13px;line-height:20px;vertical-align:1px}
+.game small{display:flex;flex-wrap:wrap;gap:0 12px;white-space:normal;overflow:visible}
+@media(max-width:720px){.game .yr{display:none}}
+@media(min-width:900px){.day:has(.prime.news){grid-template-columns:min(55%,max(360px,calc(var(--h) - 306px))) minmax(0,1fr)}.day:has(.prime.two){grid-template-columns:min(55%,max(340px,calc(var(--h) - 372px))) minmax(0,1fr)}}
+/* 手機解題後的提醒 */
+@media(max-width:720px) and (min-height:501px),(max-height:500px) and (orientation:landscape){
+ .focus .info>.extra:is(.tip,.tips){display:block;margin-top:10px}.focus .info>.extra .more,.focus .info>.extra.tip .kinds{display:none}.focus .info>.extra p{margin:0 0 4px;font-size:15px}
+}
+/* 「⋯」裡的連結跟按鈕一樣 */
+.sheet .more .btn{display:flex;justify-content:flex-start;gap:12px;padding-inline:18px;min-height:52px;font-size:17px;font-weight:700}

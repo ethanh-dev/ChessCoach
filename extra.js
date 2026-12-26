@@ -120,3 +120,37 @@ export function effect(games, cat, start) {
   const n = a.n + b.n, p = a.moves / (a.moves + b.moves), z = n ? (a.n - n * p) / Math.sqrt(n * p * (1 - p)) : 0;
   return { state: n < 8 || Math.abs(z) < 2 ? "same" : z < 0 ? "better" : "worse", b, a };
 }
+
+/* ---------- 新對局：首頁先看哪一盤 ---------- */
+export const stampOf = g => (g.date || "") + (g.time || "");
+/** 第一次用到時，只把最近的一盤當成新的，其他都算看過 */
+export function lookInit(games) {
+  const since = stampOf(games[1] || games[0]), seen = {};
+  for (const g of games.slice(1)) if (stampOf(g) >= since) seen[g.id] = stampOf(g);
+  return { since, seen, past: {} };
+}
+/** 看過哪些對局只記最近 40 盤，更早的一律算看過 */
+export function lookTrim(look, games) {
+  const since = games.length > 40 && stampOf(games[40]) > look.since ? stampOf(games[40]) : look.since, keep = o => Object.fromEntries(Object.entries(o || {}).filter(([, t]) => t >= since).sort());
+  return { since, seen: keep(look.seen), past: keep(look.past) };
+}
+export const isNew = (g, look) => !!look && stampOf(g) >= look.since && !look.seen[g.id];
+/** 一盤裡最傷的一步。value 把引擎的勝率換成畫面上顯示的勝率；早就輸定的不算 */
+export function worstOf(g, value) {
+  const wp = g.rv?.wp || g.wp; let top = null;
+  for (const m of g.mistakes) { if (m.wb < .2) continue; const a = wp[m.ply], b = wp[m.ply + 1], drop = value(a) - value(b); if (drop > .05 && (!top || drop > top.drop)) top = { m, before: a, after: b, drop }; }
+  return top;
+}
+/**
+ * 挑一盤放在首頁：有大失誤的優先，再來輸、和、贏，再比哪盤一步掉最多，差不多就挑最近的。
+ * games 由新到舊；skip 是還沒分析完這一批的
+ */
+export function pickNews(games, look, value, skip = null) {
+  const batch = look ? games.filter(g => isNew(g, look) && !look.past[g.id] && !skip?.has(g.id)) : []; if (!batch.length) return null;
+  const list = batch.map(g => ({ g, top: worstOf(g, value), res: { 負: 0, 和: 1 }[g.result] ?? 2 })), some = list.filter(x => x.top), pool = some.length ? some : list;
+  const res = Math.min(...pool.map(x => x.res)), same = pool.filter(x => x.res === res), max = Math.max(...same.map(x => x.top?.drop || 0)), pick = same.find(x => (x.top?.drop || 0) >= max - .05);
+  // 同一種失誤出現在至少兩盤、而且超過一半，才算共同原因
+  const count = new Map(); for (const g of batch) for (const c of new Set(g.mistakes.filter(m => m.wb >= .2).map(m => m.cats[0]))) if (c !== "other" && c !== "stale") count.set(c, (count.get(c) || 0) + 1);
+  const [cat, n] = [...count].sort((a, b) => b[1] - a[1])[0] || [];
+  return { ...pick, batch, cause: n >= 2 && n > batch.length / 2 ? { cat, n } : null };
+}
