@@ -521,3 +521,4 @@ label.tick.tick.tick{position:absolute;inset:0;display:block;min-height:0;margin
 .en{white-space:nowrap;font:400 14px/1.35 system-ui,sans-serif;color:var(--mute)}#bar .en{margin-left:8px}
 .head h2>span{white-space:nowrap}.head:has(h2 .en){flex-wrap:wrap}.head:has(h2 .en) h2{flex:1 1 100%;min-width:0;flex-wrap:wrap;gap:2px 10px}
 @media(min-width:721px) and (max-height:780px){.side .lines{gap:4px;margin:0 0 4px}.side .lines button{height:34px;min-height:0}.side #panel .say,.side .say{min-height:0}}
+@media(max-width:720px){.from .en{display:none}}
