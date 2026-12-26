@@ -4,7 +4,7 @@
 
 [打開網站](https://ethanh-dev.github.io/Rechess/)：填上 chess.com 或 lichess 的名稱就能開始。免費，不用安裝。
 
-![複習一題自己的失誤：顯示正解、當時的走法和勝率變化](docs/drill-v51.png)
+![複習一題自己的失誤：顯示正解、當時的走法和勝率變化](docs/drill-v54.png)
 
 ## 為什麼做這個
 

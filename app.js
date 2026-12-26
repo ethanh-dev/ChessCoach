@@ -485,7 +485,7 @@ function fitTips() {
 /** 答完的說明：先講正解好在哪，再講當時那步錯在哪 */
 function drillText(d) {
   const p = d.p, pv = replay(p.fen, p.pv), g = p.g && games.find(x => x.id === p.g.id), prev = g && p.ply ? replay(g.start, g.uci.slice(0, p.ply)).at(-1) : null, all = prev ? [prev, ...pv] : pv, end = pv.findIndex(m => m.san.endsWith("#"));
-  if (d.mine && d.view.lines[d.view.tab].name === "你剛才走的") { const mv = replay(p.fen, d.mine.moves); return linkTerms(`<b>${esc(d.goodSan)}</b>：${plain(describe(mv, d.mine.i - 1, "ok"))}<br>想看正解，點下面的「正解」。`); }
+  if (d.mine && d.view.lines[d.view.tab].name === "你剛才走的") { const mv = replay(p.fen, d.mine.moves); return linkTerms(`<b>${esc(d.goodSan)}</b>：${plain(describe(mv, d.mine.i - 1, "ok"))}`); }
   const also = d.goodSan && d.goodSan !== d.wantSan ? `${esc(d.goodSan)} 也很好，${d.off ? "這一步的" : ""}正解是 ${esc(d.wantSan)}。<br>` : "";
   const mate = p.wb === 1 && end >= p.line.length ? `接下來照正解走，第 ${(end >> 1) + 1} 步 ${esc(pv[end].san.replace("#", ""))} 將死。` : "";
   const right = pv.length ? `${d.gave ? "" : `<b>${esc(pv[0].san)}</b>：`}${plain(describe(all, all.length - pv.length, true))}${mate}` : "";
