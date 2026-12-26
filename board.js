@@ -17,18 +17,27 @@ const BADGE = {
 export const TONE = Object.fromEntries(Object.entries(BADGE).map(([k, v]) => [k, v[0]]));
 const badge = (k, x, y, r = .2) => { const [c, t] = BADGE[k]; return `<g transform="translate(${x} ${y}) scale(${r / .2})"><circle r=".2" fill="${c}" stroke="#fff" stroke-width=".025"/>${t[0] === "<" ? t : `<text y=".09" text-anchor="middle" font-size=".25" font-weight="800" fill="#fff" font-family="system-ui,sans-serif">${t}</text>`}</g>`; };
 export const badgeIcon = k => BADGE[k] ? `<svg class="mark" viewBox="-.23 -.23 .46 .46" aria-hidden="true">${badge(k, 0, 0)}</svg>` : "";
+const arrow = (x1, y1, x2, y2, color) => {
+  const len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
+  return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
+};
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+/** 自己畫的箭頭顏色：預設橘，Shift 綠、Ctrl 紅、Alt 藍；標記格子預設紅 */
+const PEN = { "": "rgba(240,150,30,.85)", shift: "rgba(120,176,60,.88)", ctrl: "rgba(222,72,50,.85)", alt: "rgba(60,150,215,.88)" };
+const penOf = e => e.shiftKey ? "shift" : e.ctrlKey || e.metaKey ? "ctrl" : e.altKey ? "alt" : "";
 
 export class Board {
   constructor(el, { orient, onMove }) {
     this.el = el; this.orient = orient; this.onMove = onMove;
     el.className = "frame";
-    el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
-    [this.grid, this.svg, this.promo] = el.children; if (onMove && viaSwitch) this.cover();
+    el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><svg class="arrows mine" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="promo" hidden></div>`;
+    [this.grid, this.svg, this.pens, this.promo] = el.children; this.lines = new Map(); this.spots = new Map(); if (onMove && viaSwitch) this.cover();
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);
-    this.grid.onpointercancel = () => { this.held = null; this.render(); };
+    this.grid.onpointercancel = () => { this.held = null; if (this.pen) { this.pen = null; this.drawMine(); } this.render(); };
+    this.grid.oncontextmenu = e => { if (this.canDraw()) e.preventDefault(); };
     this.promo.onclick = e => {
       const u = e.target.dataset.u; this.promo.hidden = true;
       if (u) this.play(this.legal(this.sel).find(m => m.to === u.slice(2, 4) && m.promotion === u[4]));
@@ -41,11 +50,34 @@ export class Board {
     this.pad = pad(this.el, played); this.el.insertBefore(this.pad.box, this.promo);
     this.pad.input.addEventListener("pointerdown", e => { const target = at(e); if (target) this.down({ target, button: e.button, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, preventDefault() {} }); });
   }
+  /* 右鍵拖曳畫箭頭、右鍵點一下標記格子，再做一次就取消；按左鍵或換局面全部清掉 */
+  canDraw() { return !!(this.onMove || this.opts?.pick); }
+  squareAt(e) {
+    const b = this.grid.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / b.width * 8), y = Math.floor((e.clientY - b.top) / b.height * 8);
+    return x >= 0 && x < 8 && y >= 0 && y < 8 ? (this.orient === "w" ? FILES[x] + (8 - y) : FILES[7 - x] + (y + 1)) : null;
+  }
+  wipe() { if (this.lines.size || this.spots.size) { this.lines.clear(); this.spots.clear(); this.drawMine(); } }
+  penUp(e) {
+    const { from, k } = this.pen, to = this.squareAt(e); this.pen = null;
+    if (to) { const [map, id, c] = to === from ? [this.spots, to, PEN[k || "ctrl"]] : [this.lines, from + to, PEN[k]]; if (map.get(id) === c) map.delete(id); else map.set(id, c); }
+    this.drawMine();
+  }
+  drawMine() {
+    const p = this.pen, list = [...this.lines]; if (p?.to && p.to !== p.from) list.push([p.from + p.to, PEN[p.k]]);
+    this.pens.innerHTML = list.map(([u, c]) => {
+      const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2)), dx = x2 - x1, dy = y2 - y1, ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax * ay !== 2) return arrow(x1, y1, x2, y2, c);
+      const wide = ax > ay, at = (l, m) => wide ? `${x1 + .5 + Math.sign(dx) * l} ${y1 + .5 + Math.sign(dy) * m}` : `${x1 + .5 + Math.sign(dx) * m} ${y1 + .5 + Math.sign(dy) * l}`;  // 馬：先走長邊再轉彎
+      return `<path d="M${[[0, -.1], [2.1, -.1], [2.1, .55], [2.32, .55], [2, 1], [1.68, .55], [1.9, .55], [1.9, .1], [0, .1]].map(q => at(...q)).join("L")}Z" fill="${c}"/>`;
+    }).join("");
+    for (const q of this.grid.children) { const c = this.spots.get(q.dataset.s) || ""; if (q.style.backgroundColor !== c) q.style.backgroundColor = c; }
+  }
   /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫), badge[格,評價] */
   set(fen, opts = {}) {
     const same = fen === this.fen && opts.movable && !opts.from;  // 只是更新旁邊的說明時，選到一半的子不要被取消
+    if (fen !== this.fen) { this.pen = null; this.lines.clear(); this.spots.clear(); }
     this.fen = fen; this.chess = new Chess(fen); this.opts = opts; if (!same) { this.sel = null; this.held = null; this.promo.hidden = true; }
-    this.render();
+    this.render(); this.drawMine();
     if (opts.from && !calm.matches) {
       const [a, b] = [opts.from.slice(0, 2), opts.from.slice(2, 4)].map(s => this.xy(s));
       this.piece(opts.from.slice(2, 4))?.animate([{ transform: `translate(${(a[0] - b[0]) * 100}%,${(a[1] - b[1]) * 100}%)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], { duration: 170, easing: "ease-out" });
@@ -72,10 +104,7 @@ export class Board {
     }
     this.el.classList.toggle("right", !!this.opts.right);
     this.grid.classList.toggle("live", !!(this.opts.movable || this.opts.pick)); if (this.pad) this.pad.box.hidden = !this.opts.movable;
-    this.svg.innerHTML = arrows.map(([u, color]) => {
-      const [x1, y1] = this.xy(u.slice(0, 2)), [x2, y2] = this.xy(u.slice(2, 4)), len = Math.hypot(x2 - x1, y2 - y1), n = len - .45;
-      return `<path transform="translate(${x1 + .5} ${y1 + .5}) rotate(${Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI})" d="M0-.1H${n}V-.32L${len} 0L${n} .32V.1H0A.1.1 0 0 1 0-.1Z" fill="${color}"/>`;
-    }).join("");
+    this.svg.innerHTML = arrows.map(([u, color]) => arrow(...this.xy(u.slice(0, 2)), ...this.xy(u.slice(2, 4)), color)).join("");
     for (const [s, k] of [...(this.opts.badge ? [this.opts.badge] : []), ...(this.opts.badges || [])]) if (BADGE[k]) { const [x, y] = this.xy(s); this.svg.innerHTML += badge(k, Math.min(7.77, x + .92), Math.max(.23, y + .08), .22); }
   }
   /** 格子只在第一次和換邊時建立 */
@@ -89,7 +118,9 @@ export class Board {
   }
   down(e) {
     const s = e.target.closest("[data-s]")?.dataset.s;
-    if (s && this.opts.pick) { e.preventDefault(); return this.opts.pick(s); }
+    if (e.button === 2) { if (s && this.canDraw() && !this.held) { this.pen = { from: s, k: penOf(e) }; try { this.grid.setPointerCapture(e.pointerId); } catch {} } return; }
+    if (!e.button) this.wipe();
+    if (s && this.opts.pick && !e.button) { e.preventDefault(); return this.opts.pick(s); }
     if (!s || !this.opts.movable || e.button) return;
     e.preventDefault();
     if (this.sel && this.go(s)) return;
@@ -99,6 +130,7 @@ export class Board {
     if (this.sel) { this.held = { s, x: e.clientX, y: e.clientY, again }; try { this.grid.setPointerCapture(e.pointerId); } catch {} }
   }
   drag(e) {
+    if (this.pen) { const to = this.squareAt(e); if (to !== this.pen.to) { this.pen.to = to; this.drawMine(); } return; }
     if (!this.held) return;
     const dx = e.clientX - this.held.x, dy = e.clientY - this.held.y;
     if (!this.held.moved && Math.hypot(dx, dy) < 5) return;
@@ -106,11 +138,11 @@ export class Board {
     const pc = this.piece(this.held.s); pc.style.transform = `translate(${dx}px,${dy}px) scale(1.1)`; pc.parentElement.classList.add("held");
   }
   up(e) {
+    if (this.pen) return this.penUp(e);
     const h = this.held; this.held = null;
     if (!h) return;
     if (!h.moved) { if (h.again) { this.sel = null; this.render(); } return; }
-    const b = this.grid.getBoundingClientRect(), x = Math.floor((e.clientX - b.left) / b.width * 8), y = Math.floor((e.clientY - b.top) / b.height * 8);
-    const s = x >= 0 && x < 8 && y >= 0 && y < 8 ? (this.orient === "w" ? FILES[x] + (8 - y) : FILES[7 - x] + (y + 1)) : null;
+    const s = this.squareAt(e);
     this.dropped = true;
     if (!s || !this.go(s)) this.render();
     this.dropped = false;
