@@ -189,7 +189,10 @@ export function describe(moves, i, best) {
     const mid = s => Math.max(Math.abs(s.charCodeAt(0) - 100.5), Math.abs(s[1] - 4.5));
     const free = m.piece === "p" && !after.moves({ verbose: true }).some(x => x.flags.includes("e") && x.to[0] === m.to[0]) && !foes.some(p => p.type === "p" && near(p.square, m.to) <= 1 && (p.square[1] - rank) * up > 0);
     const guard = mine.find(p => p.square !== m.to && p.type !== "k" && after.attackers(p.square, foe).length && after.attackers(p.square, me).includes(m.to) && !before.attackers(p.square, me).includes(m.from));
-    const aim = foes.filter(p => p.type !== "k" && after.attackers(p.square, me).includes(m.to) && !before.attackers(p.square, me).includes(m.from)).sort((a, b) => VALUE[b.type] - VALUE[a.type])[0];
+    // 值得對準的：比自己大或一樣大的子、沒人保護的子、王旁邊的兵。有人保護的兵吃了划不來，不算
+    const lord = foes.find(p => p.type === "k"), worthy = p => p.type === "p" ? m.piece === "p" || !after.attackers(p.square, foe).length || ring(lord.square).includes(p.square) : VALUE[p.type] >= VALUE[m.piece] || !after.attackers(p.square, foe).length;
+    const aim = foes.filter(p => p.type !== "k" && after.attackers(p.square, me).includes(m.to) && !before.attackers(p.square, me).includes(m.from) && worthy(p)).sort((a, b) => VALUE[b.type] - VALUE[a.type])[0];
+    const center = m.piece === "n" ? ["d5", "e5", "d4", "e4"].filter(q => after.attackers(q, me).includes(m.to)).sort((a, b) => (b[1] - a[1]) * up) : [];
     const kin = t => mine.find(p => p.type === t && p.square !== m.to && after.attackers(p.square, me).includes(m.to));
     const bishops = c => pieces(c).filter(p => p.type === "b" && p.color === me && p.square[1] === home).reduce((n, p) => n + ["e", "d", "b", "g", "a", "h", "f", "c"].flatMap(f => [2, 3, 4, 5, 6, 7].map(r => f + r)).filter(s => !(c.get(s)?.color === me) && c.attackers(s, me).includes(p.square)).length, 0);
     if (risk) say(repaid ? `${P}放在會被吃的格子，但後面討得回來` : best === true ? `${P}走到 ${m.to}，這裡沒有更好的走法` : best ? `${P}走到 ${m.to}，不怕對方吃` : `${P}走到 ${m.to}，對方可以吃`);
@@ -197,7 +200,7 @@ export function describe(moves, i, best) {
     else if (m.piece === "p" && /^[de][45]$/.test(m.to)) say("用兵佔住中心");
     else if (m.piece === "p" && num > 5 && phaseOf(m.before) !== "殘局" && king[1] === home && near(king, m.to) <= 1 && m.from[1] === (me === "w" ? "2" : "7") && /^[abgh]/.test(king)) say("替王留一個透氣格");
     else if (m.piece === "b" && /^[bg]/.test(m.to) && rel === 2 && m.from[1] === home) say("側翼出象，控制長斜線");
-    else if ("nb".includes(m.piece) && m.from[1] === home && num <= 15) { say(`出動${P}`); if (aim) say(`對準 ${at(aim)}`); }
+    else if ("nb".includes(m.piece) && m.from[1] === home && num <= 15) { say(`出動${P}`); if (aim) say(`對準 ${at(aim)}`); else if (center.length) say(`控制中心的 ${center.join(" 和 ")}`); }
     else if (m.piece === "r" && kin("r") && kin("r").square[0] === m.to[0]) say("雙車疊線，力量加倍");
     else if (m.piece === "r" && rel === 7 && foes.some(p => p.type === "p" && p.square[1] === m.to[1])) say("車攻進第七橫線");
     else if (m.piece === "r" && m.from[0] !== m.to[0] && !on(m.to[0]).length) say("車佔住開放線");
@@ -315,7 +318,7 @@ export function classify(played, before, after, pv, ref, prev) {
   return { cats: tags.slice(0, 3), why: why[tags[0]], miss: miss ? why[miss] : "" };
 }
 /** 說明規則更新時，用存好的走法重新判斷一次，不用再跑引擎。改規則就把 RULES 加一 */
-export const RULES = 2;
+export const RULES = 3;
 export function reclassify(m, prev) {
   const played = replay(m.fen, [m.played])[0], pv = replay(m.fen, m.pv); if (!played || !pv.length) return;
   const ref = replay(played.after, m.ref), n = l => { const i = l.findIndex(x => x.san.endsWith("#")); return i < 0 ? 99 : (i >> 1) + 1; };
