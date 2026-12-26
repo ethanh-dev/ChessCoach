@@ -478,7 +478,7 @@ function keepScroll(el, paint) {
   paint();
   const info = el.querySelector(".info"), line = el.querySelector(".line"), on = line?.querySelector(".on, [aria-current]");
   if (info && info.dataset.k === k) info.scrollTop = y;
-  if (line) { line.scrollLeft = x; if (on) { const a = on.offsetLeft, b = a + on.offsetWidth; if (a < line.scrollLeft + 30 || b > line.scrollLeft + line.clientWidth - 30) line.scrollLeft = a - line.clientWidth / 2 + on.offsetWidth / 2; } }
+  if (line) { line.scrollLeft = x; if (on) middle(line, on, !spin); }
 }
 const dueText = due => { const n = Math.round((new Date(due) - new Date(day())) / 864e5); return n <= 0 ? "今天" : n === 1 ? "明天" : `${n} 天後`; };
 
@@ -709,7 +709,9 @@ function kindAt(i) {
 }
 /** 值得停下來看的一步：開局譜走完、任一方的好棋和失誤，或對方失誤後抓到機會 */
 const keyAt = i => i > 0 && (i === G.book?.n || heavy(kindAt(i)) || ["brill", "great", "tricky"].includes(kindAt(i)) || i > 1 && kindAt(i) === "best" && heavy(kindAt(i - 1)) && G.moves[i - 1].to !== G.moves[i - 2].to);
-const markAt = i => keyAt(i) || kindAt(i) === "book" ? kindAt(i) : "";
+/** 開局譜走完的那一步。書的圖示只標在這裡，前面的步只換底色 */
+const bookEnd = () => { for (let i = G.book?.n || 0; i > 0; i--) if (kindAt(i) === "book") return i; return 0; };
+const markAt = i => { const k = kindAt(i); return k === "book" ? i === bookEnd() ? k : "" : keyAt(i) ? k : ""; };
 /** 開局譜檔案不小，打開回顧才載入 */
 let bookLib; const loadBook = () => bookLib ||= import("./openings.js").then(m => m.book, () => { bookLib = null; return () => ({ n: 0, names: [""] }); });
 /** 細算的規則改過就把 FINE 加一，舊的結果會在打開時重算 */
@@ -786,7 +788,7 @@ const openingLink = i => { const n = G.book?.names[Math.min(i, G.book.n)]; if (!
 function bookText(i) {
   const b = G.book; if (!b?.n || i > b.n + 1) return "";
   if (i === b.n + 1) return b.n > 2 ? "從這步開始離開開局譜。" : "";
-  return b.names[i] && b.names[i] !== b.names[i - 1] ? `這是${openingLink(i)}。` : i === b.n && b.names[i] ? `開局譜到這裡，下的是${openingLink(i)}。` : "";
+  return b.names[i] && b.names[i] !== b.names[i - 1] ? `這是${openingLink(i)}。` : i === b.n && b.names[i] ? `下的是${openingLink(i)}。` : "";
 }
 const standing = k => ["brill", "great", "best", "book"].includes(k) ? true : WEAK.includes(k) ? false : "ok";
 /** 好棋多說一句：好在哪裡 */
@@ -927,7 +929,7 @@ function drawGame({ slide, quick } = {}) {
   const wp = L ? L.wps?.[L.j] ?? L.wp : wpAt(i), v = m && studied.get(studyKey(i)), say = !L && m && !(quick && WEAK.includes(k)) ? comment(i) : null;
   const tint = k ? "t-" + k : "", view = G.sum || quick && WEAK.includes(k) ? { arrows: [] } : L ? lineView(at, note, k) : m ? moveView(m, k, say) : { arrows: [] };
   const end = !G.sum && at && (L ? new Chess(at.after).isCheckmate() ? at.color : "" : i === moves.length ? { 勝: g.me, 負: g.me === "w" ? "b" : "w", 和: "=" }[g.result] : "");
-  board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: { ...(tint && !G.sum ? { [at.from]: tint, [at.to]: tint } : at ? { [at.from]: "last", [at.to]: "last" } : {}), ...(view.hot ? { [view.hot]: "t-hot" } : {}) }, badge: k && !G.sum ? [at.to, k] : null, badges: end ? kings(at.after, end) : [], from: at && slide ? uci(at) : undefined, arrows: view.arrows });
+  board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: { ...(tint && !G.sum ? { [at.from]: tint, [at.to]: tint } : at ? { [at.from]: "last", [at.to]: "last" } : {}), ...(view.hot ? { [view.hot]: "t-hot" } : {}) }, badge: k && !G.sum && (L || k !== "book" || i === bookEnd()) ? [at.to, k] : null, badges: end ? kings(at.after, end) : [], from: at && slide ? uci(at) : undefined, arrows: view.arrows });
   const over = !L && i === moves.length, chip = over && g.result !== "?" ? (g.result === "和" ? "½-½" : (g.result === "勝") === (g.me === "w") ? "1-0" : "0-1") : scoreText(wp), white = over ? 1 : SCORE(g.me === "w" ? wp : 1 - wp) >= 0;
   drawWho(at ? at.after : g.start); drawBar(over ? { 勝: 1, 負: 0, 和: .5 }[g.result] ?? wp : wp, over && g.result !== "?" ? chip : "");
   if (G.sum) return drawSum();
@@ -936,7 +938,7 @@ function drawGame({ slide, quick } = {}) {
     <div class="scrub"><div></div><i class="now"></i></div><div class="bar-main"></div><div class="extra">${gameExtra(g)}</div>`;
   const last = L && L.j === L.moves.length, gain = last && L.kind !== "try" && !new Chess(at.after).isGameOver() ? balance(at, g.me) : null, all = L ? [L.lead, ...L.moves].filter(Boolean) : [];
   const title = L ? L.kind === "try" ? `${badgeIcon(k)}<span>${esc(at.san)} ${k ? KIND[k][1] : "，引擎看一下…"}</span>` : L.kind === "best" && L.j === 1 ? `${badgeIcon("best")}<span>${esc(at.san)} 是最佳走法</span>` : `<span class="idea">${LOOK.why}</span><span>${L.j === 1 ? "接著走" : "再來"} ${esc(at.san)}</span>`
-    : m ? `${badgeIcon(k)}<span>${mineAt(i) ? "" : "對手 "}${esc(m.san)} ${KIND[k][1]}</span>` : `<span>開局，你執${g.color}</span>`;
+    : m ? `${badgeIcon(k)}<span>${mineAt(i) ? "" : "對手 "}${esc(m.san)} ${k === "book" && i === bookEnd() ? "是開局譜的最後一步" : KIND[k][1]}</span>` : `<span>開局，你執${g.color}</span>`;
   const text = L ? L.kind === "try" ? linkTerms(plain(note?.text || "")) : linkTerms(plain(describe(all, all.length - L.moves.length + L.j - 1, true))) + (gain == null ? "" : gain ? `走到這裡，${gain > 0 ? "你" : "對手"}的子力多 ${Math.abs(gain)} 分。` : "走到這裡，雙方子力相當。")
     : m ? bookText(i) + (say ? linkTerms(plain(say.text)) : "") : "按「下一個」從第一步播到重點，或用下面的按鈕一步一步看。棋盤上的子也可以自己動，試試別的走法。";
   put(".coach", `<div class="call">${title}<small class="${white ? "w" : "b"}">${chip}</small></div><p class="say">${text}</p><p class="odds">${m && !L ? over ? closing(m) : `你的勝率 ${odds(wpAt(i - 1))} → <b>${odds(wpAt(i))}</b>${spentAt(i) ? `<span>${spentAt(i)}</span>` : ""}` : ""}</p>`);
@@ -948,7 +950,7 @@ function drawGame({ slide, quick } = {}) {
   put(".moves", moveRows().replaceAll(' on"', '"'));
   const box = $(".moves"); box.querySelector(".on")?.classList.remove("on");
   const on = box.querySelector(L ? `[data-act=lseek][data-i="${L.j}"]` : `[data-act=seek][data-i="${i}"]`); on?.classList.add("on");
-  if (on) { const p = on.offsetParent === box ? on : on.parentElement, y = p.offsetTop, x = on.offsetLeft; if (y < box.scrollTop + 30 || y + p.offsetHeight > box.scrollTop + box.clientHeight - 30) box.scrollTop = y - box.clientHeight / 2 + 17; box.scrollLeft = x - box.clientWidth / 2 + on.offsetWidth / 2; } else if (!L) box.scrollTo(0, 0);
+  if (on) { const p = on.offsetParent === box ? on : on.parentElement, y = p.offsetTop, x = on.offsetLeft; if (y < box.scrollTop + 30 || y + p.offsetHeight > box.scrollTop + box.clientHeight - 30) box.scrollTop = y - box.clientHeight / 2 + 17; if (!spin?.moved) middle(box, on, slide); } else if (!L && !spin?.moved) box.scrollTo(0, 0);
   put(".scrub>div", graph()); const now = $(".now"); now.style.left = i / (g.wp.length - 1) * 100 + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - steep(wpAt(i))) * 100 + "%");
   put(".bar-main", `${navBtn("first", "第一步", L || i > 0)}${navBtn("prev", "上一步", L || i > 0)}${navBtn("play", G.play ? "暫停" : "播放", G.play || !L && i < moves.length, G.play ? "pause" : "play")}${navBtn("next", "下一步", L ? !last : i < moves.length)}${navBtn("last", "最後一步", !L && i < moves.length)}`);
   syncBar(); keepHash(); if (!quick && !G.timer) tell($(".coach").innerText.replace(/\s+/g, " "));
@@ -995,6 +997,41 @@ document.addEventListener("pointermove", e => { if (scrub && (scrub.drag ||= Mat
 /** 總結頁的圖：點哪裡就從哪一步開始看 */
 document.addEventListener("click", e => { const el = e.target.closest?.(".mini-graph"); if (!el || !G?.sum) return; const b = el.getBoundingClientRect(); const dot = e.target.closest("u"); const i = dot ? nearDot(el, e) : Math.round((e.clientX - b.left) / b.width * (G.g.wp.length - 1)); enter(i); seek(i); });
 for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { if (!scrub) return; scrub.el.classList.remove("held"); const f = scrub.from; scrub = null; if (G && page === "games") { if (f !== G.i) moveSound(G.moves[G.i - 1]); drawGame(); } });
+/* ---------- 橫的棋譜條 ----------
+   目前這一步永遠在正中間；用手滑動時，滑到中間的那一步就是目前這一步，棋盤跟著走 */
+let spin = null;
+const calm = matchMedia("(prefers-reduced-motion:reduce)");
+function middle(box, on, smooth) {
+  const x = on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2; if (Math.abs(x - box.scrollLeft) < 2) return;
+  box.scrollTo({ left: x, behavior: smooth && !calm.matches && Math.abs(x - box.scrollLeft) < box.clientWidth ? "smooth" : "instant" });
+}
+const barOf = t => { const el = t.closest?.(".strip .line"); return el && el.querySelector("button") && getComputedStyle(el).display === "flex" ? el : null; };
+function spinTo(b) {
+  const j = +b.dataset.i, a = b.dataset.act; spin.moved = true;
+  if (performance.now() - (spin.snd || 0) > 90) { spin.snd = performance.now(); moveSound(a === "seek" ? G.moves[j - 1] : a === "lseek" ? G.line.moves[j - 1] : replay(drill.p.fen, drill.view.lines[drill.view.tab].moves)[j - 1]); }
+  if (a === "ply") { drill.view.walk = true; drill.view.i = j; showLine(); for (const x of spin.el.querySelectorAll("button")) x.classList.toggle("on", x === b); return; }
+  if (a === "seek") { G.line = null; G.i = j; } else G.line.j = j;
+  drawGame({ quick: true });
+}
+/** 手放開而且不再滑了：補上完整的說明，並把這一步擺正 */
+function spinEnd() { const s = spin; spin = null; if (!s?.moved) return; if (page === "games" && G && !G.sum) drawGame({ slide: true }); else if (page === "drill" && drill?.view) panel(); }
+const spinWait = () => { clearTimeout(spin.t); if (!spin.hold) spin.t = setTimeout(spinEnd, 140); };
+for (const k of ["touchstart", "pointerdown", "wheel"]) document.addEventListener(k, e => {
+  const el = barOf(e.target); if (!el) return; if (spin) clearTimeout(spin.t);
+  if (page === "games") halt(); spin = { el, moved: spin?.el === el && spin.moved, hold: k !== "wheel" }; if (k === "wheel") spinWait();
+}, { passive: true });
+for (const k of ["touchend", "touchcancel", "pointerup"]) document.addEventListener(k, () => { if (spin) { spin.hold = false; spinWait(); } });
+document.addEventListener("scroll", e => {
+  if (!spin || e.target !== spin.el || !spin.el.isConnected) return;
+  const r = spin.el.getBoundingClientRect(), c = r.left + r.width / 2; let b = null, d = 1e9;
+  for (const x of spin.el.querySelectorAll("button")) { const q = x.getBoundingClientRect(), n = Math.abs(q.left + q.width / 2 - c); if (n < d) { d = n; b = x; } }
+  if (b && !b.classList.contains("on")) spinTo(b);
+  spinWait();
+}, true);
+/** 點一下是直接選，不是滑動 */
+document.addEventListener("click", () => { if (spin) { clearTimeout(spin.t); spin = null; } }, true);
+/** 轉方向、字型載入後寬度會變，重新擺到中間 */
+addEventListener("resize", () => requestAnimationFrame(() => { const el = document.querySelector(".strip .line"), on = el?.querySelector(".on"); if (on && !spin && barOf(on)) middle(el, on); }));
 const seek = (i, still) => { halt(); const p = G.line ? -1 : G.i; G.line = null; G.i = Math.max(0, Math.min(G.moves.length, i)); if (p !== G.i) moveSound(G.moves[G.i - 1]); drawGame({ slide: !still && p === G.i - 1 }); };
 
 /* ---------- 跟引擎下 ---------- */
