@@ -44,10 +44,10 @@ export function fromLichess({ game, puzzle }, angle) {
   const line = pv.slice(0, 5);
   return { ext: "lichess", id: puzzle.id, fen: m.after, last: uci(m), pv, line, best: pv[0], bestSan: replay(m.after, [pv[0]])[0].san, played: null, ref: [], cats: [CATOF[angle]], why: "", rating: puzzle.rating };
 }
-export async function similar(angle, difficulty) {
+export async function similar(angle, difficulty, nb) {
   let r;
-  try { r = await fetch(`https://lichess.org/api/puzzle/batch/${angle}?nb=40&difficulty=${difficulty}`); } catch { throw new Error("連不到 lichess，檢查網路後再試。"); }
-  if (r.status === 429) throw new Error("lichess 暫時限制抓題，一分鐘後再試。");
+  try { r = await fetch(`https://lichess.org/api/puzzle/batch/${angle}?nb=${nb}&difficulty=${difficulty}`); } catch { throw new Error("連不到 lichess，檢查網路後再試。"); }
+  if (r.status === 429) throw Object.assign(new Error("lichess 暫時限制抓題，過幾分鐘再試。"), { limited: true });
   if (!r.ok) throw new Error(`lichess 沒有回應（${r.status}），稍後再試。`);
   const { puzzles } = await r.json();
   return puzzles.filter(p => !(angle === "hangingPiece" && p.puzzle.themes.some(t => /^mate/.test(t))))

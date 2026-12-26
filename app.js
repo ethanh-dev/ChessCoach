@@ -315,25 +315,46 @@ function weakThemes() {
   const top = [...m.values()].sort((a, b) => b.w - a.w).slice(0, 3); return top.length ? top : [{ angle: "hangingPiece", w: 1, cats: ["m:hang"] }];
 }
 /** 特訓：沒有結尾，一題一題挑。pools 是每種題型抓回來還沒用的題目，wait 是答錯、隔幾題要重考的 */
-const FRESH = "弱點特訓", F = { pools: new Map(), served: {}, wait: [], n: 0, streak: 0, busy: new Map() };
+const FRESH = "弱點特訓", F = { pools: null, served: {}, wait: [], n: 0, streak: 0, busy: new Map(), tried: {} };
+/** lichess 每個網路位址一小時約 400 題，沒登入就這麼多。所以題目存在裝置上，少量補，被擋就先用存貨 */
+const POOL = "cwa3:pool", BATCH = 20, HOURLY = 240, HOUR = 36e5;
+function stock() {
+  if (F.pools) return F.pools;
+  const s = local.get(POOL, null) || {}, seen = new Set(local.get("cwa3:seen", []));
+  F.pools = new Map(Object.entries(s.pools || {}).map(([k, l]) => [k, l.filter(p => !seen.has(p.id))])); F.log = s.log || []; F.blocked = s.blocked || 0;
+  return F.pools;
+}
+const saveStock = () => local.set(POOL, { pools: Object.fromEntries([...F.pools].map(([k, l]) => [k, l.filter(p => !p.old).slice(-60)])), log: F.log, blocked: F.blocked });
+const spent = () => (F.log = F.log.filter(([t]) => t > Date.now() - HOUR)).reduce((n, x) => n + x[1], 0);
 const freshDone = () => { const f = local.get("cwa3:fresh", null); return f?.day === day() && !f.list ? f.n : 0; };
-const LEVELS = ["easiest", "easier", "normal", "harder", "hardest"], levelFor = r => Math.max(0, Math.min(4, Math.round((r - 900) / 300)));
+const LEVELS = ["easiest", "easier", "normal", "harder", "hardest"], levelFor = r => Math.max(0, Math.min(4, Math.floor((r - 700) / 300)));
 /** 連續答對時，下一題比目前程度再難一點 */
 const aimAt = () => puzzleRating() + 25 * Math.min(6, F.streak);
 function fillPool(angle, lv) {
-  const key = angle + lv; if (F.busy.has(key)) return F.busy.get(key);
-  const work = similar(angle, LEVELS[lv]).then(got => { const seen = new Set(local.get("cwa3:seen", [])), pool = F.pools.get(angle) || F.pools.set(angle, []).get(angle); for (const p of got) if (!pool.some(q => q.id === p.id)) pool.push({ ...p, old: seen.has(p.id) }); }).finally(() => F.busy.delete(key));
+  stock(); const key = angle + lv; if (F.busy.has(key)) return F.busy.get(key);
+  if (Date.now() < F.blocked) return Promise.reject(new Error("lichess 暫時限制抓題，過幾分鐘再試。"));
+  F.tried[key] = Date.now(); F.log.push([Date.now(), BATCH]);
+  const work = similar(angle, LEVELS[lv], BATCH).then(got => { const seen = new Set(local.get("cwa3:seen", [])), pool = F.pools.get(angle) || F.pools.set(angle, []).get(angle); for (const p of got) if (!pool.some(q => q.id === p.id)) pool.push({ ...p, old: seen.has(p.id) }); })
+    .catch(err => { if (err.limited) F.blocked = Date.now() + 10 * 6e4; throw err; }).finally(() => { F.busy.delete(key); saveStock(); });
   F.busy.set(key, work); return work;
 }
+/** 跟目標差多少。太簡單的扣得比太難的多，才會越做越難 */
+const gap = (p, aim) => p.rating < aim ? (aim - p.rating) * 1.5 : p.rating - aim;
 /** 下一題：到時間的重考先出；不然照比重輪題型，挑沒看過、難度最接近的 */
 async function nextFresh() {
   const due = F.wait.findIndex(x => x.at <= F.n); if (due >= 0) return F.wait.splice(due, 1)[0].p;
+  stock();
   const themes = weakThemes().sort((a, b) => (F.served[a.angle] || 0) / a.w - (F.served[b.angle] || 0) / b.w), aim = aimAt(), lv = levelFor(aim); let fail = null;
-  const best = angle => (F.pools.get(angle) || []).filter(p => !p.old).sort((a, b) => Math.abs(a.rating - aim) - Math.abs(b.rating - aim))[0];
-  const take = (t, p) => { const pool = F.pools.get(t.angle); pool.splice(pool.indexOf(p), 1); F.served[t.angle] = (F.served[t.angle] || 0) + 1; if (pool.filter(q => !q.old && Math.abs(q.rating - aim) < 250).length < 6) fillPool(t.angle, lv).catch(() => {}); return { ...p, topic: topicOf(t.cats[0]) }; };
+  const best = angle => (F.pools.get(angle) || []).filter(p => !p.old).sort((a, b) => gap(a, aim) - gap(b, aim))[0];
+  const take = (t, p) => {
+    const pool = F.pools.get(t.angle); pool.splice(pool.indexOf(p), 1); F.served[t.angle] = (F.served[t.angle] || 0) + 1; saveStock();
+    // 合適的快用完了就在背後補。同一種隔兩分鐘才補一次，一小時的總量也留餘裕
+    if (pool.filter(q => !q.old && gap(q, aim) < 120).length < 5 && spent() < HOURLY && Date.now() - (F.tried[t.angle + lv] || 0) > 12e4) fillPool(t.angle, lv).catch(() => {});
+    return { ...p, topic: topicOf(t.cats[0]) };
+  };
   for (const t of themes) {
     let p = best(t.angle);
-    if (!p || Math.abs(p.rating - aim) > 250) for (const l of [lv, lv ? lv - 1 : 1]) { try { await fillPool(t.angle, l); } catch (err) { fail = err; break; } p = best(t.angle); if (p) break; }
+    if (!p || gap(p, aim) > 250 && spent() < HOURLY && Date.now() - (F.tried[t.angle + lv] || 0) > 12e4) for (const l of [lv, lv ? lv - 1 : 1]) { try { await fillPool(t.angle, l); } catch (err) { fail = err; break; } p = best(t.angle); if (p) break; }
     if (p) return take(t, p);
   }
   // 沒看過的都用完了：先重考答錯的，再拿看過的
