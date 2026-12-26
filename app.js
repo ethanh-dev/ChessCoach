@@ -1,6 +1,6 @@
 // © 2026 Ethan，保留所有權利，見 LICENSE
 import { play, wake, moveKind, setLoud, hasSilent } from "./sound.js";
-import { feel, setFeel, canFeel, viaSwitch, pad } from "./feel.js";
+import { feel, setFeel, canFeel, viaSwitch } from "./feel.js";
 import { Chess } from "./chess.js";
 import { Engine } from "./engine.js";
 import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT, describe, removal, balance, classify, reclassify, RULES, clocksOf, plainer, phaseOf, NAME, VALUE, exchange } from "./analysis.js";
@@ -456,7 +456,7 @@ function panel() {
     bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}${MORE}<button class="primary" data-act="nextq">下一題</button>`;
   }
   keepScroll(el, () => { el.innerHTML = `${top}<div class="info" data-k="${d.phase}">${body}</div><div class="strip">${strip}</div><div class="row bar-main">${bar}</div>`; });
-  coverStrip(); syncBar(); tell(($("#panel .verdict") || $("#panel .turn"))?.innerText || "");
+  syncBar(); tell(($("#panel .verdict") || $("#panel .turn"))?.innerText || "");
 }
 /** 答完的說明：先講正解好在哪，再講當時那步錯在哪 */
 function drillText(d) {
@@ -806,8 +806,9 @@ function told(i, k, v) {
   const m = G.moves[i - 1], prev = G.moves[i - 2], t = describe([prev, m, ...(v?.after ? replay(m.after, v.after) : [])].filter(Boolean), prev ? 1 : 0, standing(k));
   return ["brill", "tricky"].includes(k) && /棄|討得回來|沒有更好|不怕/.test(t) ? "" : t;
 }
+const saidId = (i, k, v) => studyKey(i) + k + !!v;
 function comment(i) {
-  const m = G.moves[i - 1], bad = badAt(i), k = kindAt(i), v = studied.get(studyKey(i)) || bad && { pv: bad.pv, after: bad.ref }, weak = WEAK.includes(k), id = studyKey(i) + k + !!v;
+  const m = G.moves[i - 1], bad = badAt(i), k = kindAt(i), v = studied.get(studyKey(i)) || bad && { pv: bad.pv, after: bad.ref }, weak = WEAK.includes(k), id = saidId(i, k, v);
   if (said.has(id)) return said.get(id);
   const o = weak ? v ? whyBad(m, G.moves[i - 2], v, bad, mineAt(i), k) : { text: bad?.why || "看一下哪裡不對…" } : { text: praise(k, m, (G.g.rv?.alt[i - 1] || null)?.map(steep), i) + told(i, k, v) };
   if (weak && !v && /連續戰術|^較好的走法是/.test(o.text)) o.text = "看一下哪裡不對…";
@@ -926,8 +927,9 @@ function drawGame({ slide, quick } = {}) {
   board ||= new Board($("#board"), { orient: g.me, onMove: tryHere });
   fillBest(G);
   const m = moves[i - 1], at = L ? L.moves[L.j - 1] : m, note = L?.notes?.[L.j], k = L ? L.kind === "try" ? note?.k || "" : L.kind === "best" && L.j === 1 ? "best" : "" : m ? kindAt(i) : "";
-  const wp = L ? L.wps?.[L.j] ?? L.wp : wpAt(i), v = m && studied.get(studyKey(i)), say = !L && m && !(quick && WEAK.includes(k)) ? comment(i) : null;
-  const tint = k ? "t-" + k : "", view = G.sum || quick && WEAK.includes(k) ? { arrows: [] } : L ? lineView(at, note, k) : m ? moveView(m, k, say) : { arrows: [] };
+  const wp = L ? L.wps?.[L.j] ?? L.wp : wpAt(i), v = m && studied.get(studyKey(i)), rush = quick && (WEAK.includes(k) || !said.has(saidId(i, k, v)) && performance.now() - lastQuick < 120), say = !L && m && !rush ? comment(i) : null;
+  if (quick) lastQuick = performance.now();  // 滑得快時不算說明，停下來再補，畫面才跟得上
+  const tint = k ? "t-" + k : "", view = G.sum || rush ? { arrows: [] } : L ? lineView(at, note, k) : m ? moveView(m, k, say) : { arrows: [] };
   const end = !G.sum && at && (L ? new Chess(at.after).isCheckmate() ? at.color : "" : i === moves.length ? { 勝: g.me, 負: g.me === "w" ? "b" : "w", 和: "=" }[g.result] : "");
   board.set(at ? at.after : g.start, { movable: !G.sum, marks: at && !tint ? [at.from, at.to] : [], tint: { ...(tint && !G.sum ? { [at.from]: tint, [at.to]: tint } : at ? { [at.from]: "last", [at.to]: "last" } : {}), ...(view.hot ? { [view.hot]: "t-hot" } : {}) }, badge: k && !G.sum && (L || k !== "book" || i === bookEnd()) ? [at.to, k] : null, badges: end ? kings(at.after, end) : [], from: at && slide ? uci(at) : undefined, arrows: view.arrows });
   const over = !L && i === moves.length, chip = over && g.result !== "?" ? (g.result === "和" ? "½-½" : (g.result === "勝") === (g.me === "w") ? "1-0" : "0-1") : scoreText(wp), white = over ? 1 : SCORE(g.me === "w" ? wp : 1 - wp) >= 0;
@@ -951,7 +953,7 @@ function drawGame({ slide, quick } = {}) {
   const box = $(".moves"); box.querySelector(".on")?.classList.remove("on");
   const on = box.querySelector(L ? `[data-act=lseek][data-i="${L.j}"]` : `[data-act=seek][data-i="${i}"]`); on?.classList.add("on");
   if (on) { const p = on.offsetParent === box ? on : on.parentElement, y = p.offsetTop, x = on.offsetLeft; if (y < box.scrollTop + 30 || y + p.offsetHeight > box.scrollTop + box.clientHeight - 30) box.scrollTop = y - box.clientHeight / 2 + 17; if (!spin?.moved) middle(box, on, slide); } else if (!L && !spin?.moved) box.scrollTo(0, 0);
-  coverStrip(); put(".scrub>div", graph()); const now = $(".now"); now.style.left = i / (g.wp.length - 1) * 100 + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - steep(wpAt(i))) * 100 + "%");
+  put(".scrub>div", graph()); const now = $(".now"); now.style.left = i / (g.wp.length - 1) * 100 + "%"; now.style.setProperty("--k", TONE[m ? kindAt(i) : "good"]); now.style.setProperty("--y", (1 - steep(wpAt(i))) * 100 + "%");
   put(".bar-main", `${navBtn("first", "第一步", L || i > 0)}${navBtn("prev", "上一步", L || i > 0)}${navBtn("play", G.play ? "暫停" : "播放", G.play || !L && i < moves.length, G.play ? "pause" : "play")}${navBtn("next", "下一步", L ? !last : i < moves.length)}${navBtn("last", "最後一步", !L && i < moves.length)}`);
   syncBar(); keepHash(); if (!quick && !G.timer) tell($(".coach").innerText.replace(/\s+/g, " "));
   if (m && !L && !v && !quick) studySoon();
@@ -999,22 +1001,37 @@ document.addEventListener("click", e => { const el = e.target.closest?.(".mini-g
 for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { if (!scrub) return; scrub.el.classList.remove("held"); const f = scrub.from; scrub = null; if (G && page === "games") { if (f !== G.i) moveSound(G.moves[G.i - 1]); drawGame(); } });
 /* ---------- 橫的棋譜條 ----------
    目前這一步永遠在正中間；用手滑動時，滑到中間的那一步就是目前這一步，棋盤跟著走 */
-let spin = null;
+let spin = null, lastQuick = 0;
 const calm = matchMedia("(prefers-reduced-motion:reduce)");
 function middle(box, on, smooth) {
   const x = on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2; if (Math.abs(x - box.scrollLeft) < 2) return;
   box.scrollTo({ left: x, behavior: smooth && !calm.matches && Math.abs(x - box.scrollLeft) < box.clientWidth ? "smooth" : "instant" });
 }
 const barOf = t => { const el = t.closest?.(".strip .line"); return el && el.querySelector("button") && getComputedStyle(el).display === "flex" ? el : null; };
+/** 換到中間那一步：先標出來，棋盤等這一格畫面再畫，來不及就只畫最新的 */
 function spinTo(b) {
-  const j = +b.dataset.i, a = b.dataset.act; spin.moved = true; spin.flip ? spin.flip() : feel("tap");
-  if (performance.now() - (spin.snd || 0) > 90) { spin.snd = performance.now(); moveSound(a === "seek" ? G.moves[j - 1] : a === "lseek" ? G.line.moves[j - 1] : replay(drill.p.fen, drill.view.lines[drill.view.tab].moves)[j - 1]); }
-  if (a === "ply") { drill.view.walk = true; drill.view.i = j; showLine(); for (const x of spin.el.querySelectorAll("button")) x.classList.toggle("on", x === b); return; }
-  if (a === "seek") { G.line = null; G.i = j; } else G.line.j = j;
-  drawGame({ quick: true });
+  const j = +b.dataset.i, a = b.dataset.act, s = spin; s.moved = true;
+  for (const x of s.el.querySelectorAll(".on")) x.classList.remove("on"); b.classList.add("on");
+  if (performance.now() - (s.snd || 0) > 90) { s.snd = performance.now(); moveSound(a === "seek" ? G.moves[j - 1] : a === "lseek" ? G.line.moves[j - 1] : replay(drill.p.fen, drill.view.lines[drill.view.tab].moves)[j - 1]); }
+  if (a === "ply") { drill.view.walk = true; drill.view.i = j; } else if (a === "seek") { G.line = null; G.i = j; } else G.line.j = j;
+  s.draw ||= requestAnimationFrame(() => { s.draw = 0; if (!spin) return; if (page === "drill" && drill?.view) showLine(false); else if (page === "games" && G && !G.sum) drawGame({ quick: true }); });
 }
-/** 手放開而且不再滑了：補上完整的說明，並把這一步擺正 */
-function spinEnd() { const s = spin; spin = null; if (s) s.el.style.scrollSnapType = ""; if (!s?.moved) return; if (page === "games" && G && !G.sum) drawGame({ slide: true }); else if (page === "drill" && drill?.view) panel(); }
+/** 正中間的那一步。位置只在開始滑或棋譜重畫後量一次 */
+function spinPick() {
+  const s = spin, e = s.el; if (!s.mids?.[0]?.[0].isConnected || s.w !== e.scrollWidth) { s.w = e.scrollWidth; const r = e.getBoundingClientRect(), x0 = r.left - e.scrollLeft; s.mids = [...e.querySelectorAll("button")].map(x => { const q = x.getBoundingClientRect(); return [x, q.left - x0 + q.width / 2]; }); }
+  const c = e.scrollLeft + e.clientWidth / 2; let b = null, d = 1e9;
+  for (const [x, m] of s.mids) { const n = Math.abs(m - c); if (n < d) { d = n; b = x; } }
+  if (b && !b.classList.contains("on")) spinTo(b);
+}
+/** 手放開而且真的停下來了（畫面卡住不算）：補上完整的說明，並把這一步擺正 */
+function spinEnd() {
+  const s = spin, x = s.el.isConnected ? s.el.scrollLeft : null;
+  if (x != null) requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (spin !== s || s.hold) return; if (s.el.isConnected && Math.abs(s.el.scrollLeft - x) > .5) return spinWait();
+    if (s.moved && s.el.isConnected) spinPick(); spin = null; cancelAnimationFrame(s.draw); if (!s.moved) return;
+    if (page === "games" && G && !G.sum) drawGame({ slide: true }); else if (page === "drill" && drill?.view) { showLine(false); panel(); }
+  })); else spin = null;
+}
 const spinWait = () => { clearTimeout(spin.t); if (!spin.hold) spin.t = setTimeout(spinEnd, 140); };
 for (const k of ["touchstart", "pointerdown", "wheel"]) document.addEventListener(k, e => {
   const el = barOf(e.target); if (!el) return; if (spin) clearTimeout(spin.t);
@@ -1023,39 +1040,13 @@ for (const k of ["touchstart", "pointerdown", "wheel"]) document.addEventListene
 for (const k of ["touchend", "touchcancel", "pointerup"]) document.addEventListener(k, () => { if (spin) { spin.hold = false; spinWait(); } });
 document.addEventListener("scroll", e => {
   if (!spin || e.target !== spin.el || !spin.el.isConnected) return;
-  const r = spin.el.getBoundingClientRect(), c = r.left + r.width / 2; let b = null, d = 1e9;
-  for (const x of spin.el.querySelectorAll("button")) { const q = x.getBoundingClientRect(), n = Math.abs(q.left + q.width / 2 - c); if (n < d) { d = n; b = x; } }
-  if (b && !b.classList.contains("on")) spinTo(b);
+  spinPick();
   spinWait();
 }, true);
-/** iPhone：棋譜條上蓋一個隱形開關，換一步就震一下。手指被開關接走，所以捲動和慣性自己做 */
-function coverStrip() {
-  if (!viaSwitch) return; const box = $(".strip"), el = barOf(box?.querySelector(".line") || document.body), old = box?.querySelector(":scope>.tick-pad"), want = el && opts.haptic;
-  if (!want) return old?.remove(); if (old) return;
-  let x0, s0, i0, drag, log, glide = 0, line = () => box.querySelector(".line");
-  const p = pad(box, {
-    start(t) {
-      cancelAnimationFrame(glide); if (page === "games") halt(); if (spin) clearTimeout(spin.t);
-      spin = { el: line(), moved: !!spin?.moved, hold: true, flip: () => p.flip() }; spin.el.style.scrollSnapType = "none"; x0 = t.clientX; s0 = spin.el.scrollLeft; i0 = spin.el.querySelector(".on")?.dataset.i; drag = false; log = [];
-    },
-    move(t) {
-      const d = t.clientX - x0; if (!spin || !(drag ||= Math.abs(d) > 6)) return;
-      spin.el.scrollLeft = s0 - d; log.push([performance.now(), t.clientX]); if (log.length > 6) log.shift();
-    },
-    end(t, off) {
-      if (!spin) return false; const e = spin.el; spin.hold = false;
-      if (!drag) { const b = !off && document.elementsFromPoint(t.clientX, t.clientY).find(x => e.contains(x) && x.closest("button"))?.closest("button"); if (!b) { spinWait(); return false; } setTimeout(() => b.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, clientX: t.clientX, clientY: t.clientY }))); return b.dataset.i !== i0; }
-      // 放手後順著速度滑一段，停在最近的一步
-      const n = performance.now(), a = log.find(q => n - q[0] < 90), v = a && n > a[0] ? (a[1] - t.clientX) / Math.max(16, n - a[0]) : 0, from = e.scrollLeft, aim = from + v * 320, mid = q => q.offsetLeft + q.offsetWidth / 2 - e.clientWidth / 2;
-      const goal = [...e.querySelectorAll("button")].reduce((m, q) => Math.abs(mid(q) - aim) < Math.abs(mid(m) - aim) ? q : m), to = mid(goal), ms = calm.matches ? 1 : Math.min(900, 180 + Math.abs(to - from) * 1.1);
-      const step = k => { const q = Math.min(1, (k - n) / ms); e.scrollLeft = from + (to - from) * (1 - (1 - q) ** 3); if (q < 1) glide = requestAnimationFrame(step); }; glide = requestAnimationFrame(step); spinWait(); return !off && goal.dataset.i !== i0;  // 很快一甩來不及逐步震，放手時補一下
-    }
-  });
-}
 /** 點一下是直接選，不是滑動 */
-document.addEventListener("click", () => { if (spin) { clearTimeout(spin.t); spin.el.style.scrollSnapType = ""; spin = null; } }, true);
+document.addEventListener("click", () => { if (spin) { clearTimeout(spin.t); cancelAnimationFrame(spin.draw); spin = null; } }, true);
 /** 轉方向、字型載入後寬度會變，重新擺到中間 */
-addEventListener("resize", () => requestAnimationFrame(() => { coverStrip(); const el = document.querySelector(".strip .line"), on = el?.querySelector(".on"); if (on && !spin && barOf(on)) middle(el, on); }));
+addEventListener("resize", () => requestAnimationFrame(() => { const el = document.querySelector(".strip .line"), on = el?.querySelector(".on"); if (on && !spin && barOf(on)) middle(el, on); }));
 const seek = (i, still) => { halt(); const p = G.line ? -1 : G.i; G.line = null; G.i = Math.max(0, Math.min(G.moves.length, i)); if (p !== G.i) moveSound(G.moves[G.i - 1]); drawGame({ slide: !still && p === G.i - 1 }); };
 
 /* ---------- 跟引擎下 ---------- */
@@ -1206,7 +1197,7 @@ function settings() {
       <label><input type="checkbox" data-change="rated"${opts.rated ? " checked" : ""}>只抓計分對局</label>
       <div class="row"><button class="primary" data-act="sync"${job || !sources().length ? " disabled" : ""}>立即同步</button><button data-act="stop"${job ? "" : " disabled"}>停止</button></div>${syncLine()}
       <details><summary>改用 PGN 檔的內容</summary><form data-form="pgn"><label>你在棋譜裡的名稱<input name="user" value="${esc(accounts.chess || accounts.lichess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><label style="margin-top:10px">棋譜<textarea name="pgn" rows="5" required></textarea></label><div class="row"><button${job ? " disabled" : ""}>分析棋譜</button></div></form></details></div>
-    <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${hasSilent ? `<label style="margin-top:10px"><input type="checkbox" data-change="loud"${opts.loud === false ? "" : " checked"}>靜音模式也播放音效（會暫停正在播的音樂）</label>` : ""}${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>${viaSwitch ? "走棋、滑動棋譜、按按鈕時輕震一下" : "走棋時震動"}</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p>${removed ? `<div class="row"><button data-act="unoff">恢復不再考的 ${removed} 題</button></div>` : ""}</div>
+    <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${hasSilent ? `<label style="margin-top:10px"><input type="checkbox" data-change="loud"${opts.loud === false ? "" : " checked"}>靜音模式也播放音效（會暫停正在播的音樂）</label>` : ""}${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>${viaSwitch ? "走棋和按按鈕時輕震一下" : "走棋時震動"}</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p>${removed ? `<div class="row"><button data-act="unoff">恢復不再考的 ${removed} 題</button></div>` : ""}</div>
     ${installCard(true)}
     <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div><p class="err" id="import-note" role="status"></p></div>
     <p class="mute">${NOT_AFFILIATED}<a href="#privacy">隱私權說明</a></p>

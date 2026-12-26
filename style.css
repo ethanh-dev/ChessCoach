@@ -499,4 +499,3 @@ label.tick.tick.tick{position:absolute;inset:0;display:block;min-height:0;margin
 :is(.look,.bar-main) button:has(>.tick){position:relative}
 .tick-pad{position:absolute;inset:0;overflow:clip;pointer-events:none;opacity:0}.tick-pad[hidden]{display:none}
 .tick-pad>input{position:absolute;top:0;width:400%!important;height:100%!important;margin:0!important;direction:ltr;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
-.strip:has(>.tick-pad){position:relative}

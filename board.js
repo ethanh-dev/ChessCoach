@@ -38,7 +38,7 @@ export class Board {
   /** iPhone：手指碰到的是蓋在上面的隱形開關，再轉給底下的格子。走了棋，放手時才震 */
   cover() {
     const at = e => document.elementsFromPoint(e.clientX, e.clientY).find(x => this.grid.contains(x) && x.closest("[data-s]"));
-    this.pad = pad(this.el, { end: (t, off) => !off && played() }); this.el.insertBefore(this.pad.box, this.promo);
+    this.pad = pad(this.el, played); this.el.insertBefore(this.pad.box, this.promo);
     this.pad.input.addEventListener("pointerdown", e => { const target = at(e); if (target) this.down({ target, button: e.button, clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, preventDefault() {} }); });
   }
   /** opts: movable, marks[], ring(格), arrows[[uci,color]], from(uci,動畫), badge[格,評價] */
