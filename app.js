@@ -459,12 +459,12 @@ function panel() {
       return `<button data-act="tab" data-i="${i}" class="l${k}${i === v.tab ? " on" : ""}" aria-pressed="${i === v.tab}"><span>${["正解", whose(p), "剛才"][k]} <b>${esc(k === 2 ? d.goodSan : san[k])}</b></span>${w == null ? `<em>也很好</em>` : `<i class="meter"><i style="width:${steep(w) * 100}%"></i></i><span class="num">${odds(w)}</span>`}</button>`; }).join("")}</div>`;
     const again = d.again ? "等一下再考" : p.check ? "熟練了" : d.verify ? "再過一題就算熟練" : card?.due ? `${dueText(card.due)}再考` : "";
     body = `<div class="verdict ${d.gave ? "" : "ok"}">${d.gave ? `正解是 ${esc(d.step ? replay(p.fen, p.line)[d.step].san : p.bestSan)}` : d.mine ? "這一步也很好" : d.failed ? "這次找到了" : "就是這一步"}${again ? `<small>${again}</small>` : ""}</div>
-      <p class="say">${v.walk && v.i ? stepText(replay(p.fen, v.lines[v.tab].moves), v.i - 1, v.lines[v.tab].name === "正解" || v.i > 1) : drillText(d)}</p>
+      <p class="say">${v.note ? v.note : v.walk && v.i ? stepText(replay(p.fen, v.lines[v.tab].moves), v.i - 1, v.lines[v.tab].name === "正解" || v.i > 1) : drillText(d)}</p>
       ${lines}
       <div class="extra"><p class="mute">下次記得：${CAT[p.cats[0]][1]}</p>
       <p class="kinds"><span>類型</span>${p.cats.map(c => CAT[c][0]).join("、")}</p>
       <div class="row more">${p.g && p.ply != null ? `<button data-act="open" data-id="${esc(p.g.id)}" data-ply="${p.ply + 1}">${ICON.game}看整盤</button>` : ""}<button data-act="off">${ICON.off}別再考這題</button></div></div>`;
-    strip = `<div class="line" role="group" aria-label="後續走法，點一步看棋盤">${sans.map((s, i) => `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}"${v.i === i + 1 ? ` aria-current="step"` : ""}>${esc(s)}</button>`).join("")}</div>`;
+    strip = `<div class="line" role="group" aria-label="後續走法，點一步看棋盤">${sans.map((s, i) => `<button data-act="ply" data-i="${i + 1}" class="${v.i === i + 1 ? "on" : ""}"${v.i === i + 1 ? ` aria-current="step"` : ""}>${v.quiz && i >= v.i ? "？" : esc(s)}</button>`).join("")}</div>`;
     bar = `${stepBtn("prev", v.i > 0)}${stepBtn("next", v.i < sans.length)}${MORE}<button class="primary" data-act="nextq">下一題</button>`;
   }
   keepScroll(el, () => { el.innerHTML = `${top}<div class="info" data-k="${d.phase}">${body}</div><div class="strip">${strip}</div><div class="row bar-main">${bar}</div>`; });
@@ -525,6 +525,7 @@ function grade(ok) {
 }
 async function tryMove(m, dropped) {
   const d = drill, p = d.p, u = uci(m), want = p.line[d.step], from = dropped ? undefined : u;
+  if (d.phase === "done") return playOn(m, dropped);
   if (d.phase !== "ask") return;
   moveFeel(m);
   if (u === want && d.step + 2 < p.line.length) {
@@ -577,12 +578,23 @@ function finish(found) {
   d.phase = "done"; d.view = d.mine ? { lines, tab: lines.length - 1, i: d.mine.i } : { lines, tab: 0, i: found ? p.line.length : d.step };  // 走了另一步好棋就停在那一步，想看正解再自己點
   drawDrill();
 }
+/** 看完答案還能接著走：照正解走，對手自動回應；題目還有下一步就再考（先不畫箭頭） */
+async function playOn(m, dropped) {
+  const d = drill, v = d.view, moves = replay(d.p.fen, v.lines[v.tab].moves), next = moves[v.i]; if (!next) return;
+  board.sel = null; v.walk = true;
+  if (uci(m) !== uci(next)) { v.quiz = false; v.note = `${esc(m.san)} 不是這裡的走法，照箭頭走一次。`; beep("no"); showLine(false); return panel(); }
+  v.i++; v.quiz = false; v.note = ""; moveFeel(m); showLine(false, !dropped); panel();
+  const i = v.i, tab = v.tab, r = moves[i]; if (!r || r.color === d.p.fen.split(" ")[1]) return;
+  await new Promise(k => setTimeout(k, 420));
+  if (drill !== d || page !== "drill" || v.i !== i || v.tab !== tab) return;
+  v.i++; v.quiz = d.gave && v.lines[tab].name === "正解" && v.i < d.p.line.length; if (v.quiz) v.note = "對手回應了，下一步呢？"; showLine(); panel();
+}
 function showLine(animate = true, slide = animate) {
   const d = drill, v = d.view, moves = replay(d.p.fen, v.lines[v.tab].moves), m = moves[v.i - 1], nx = moves[v.i];
   if (animate) moveSound(m);
-  board.set(m ? m.after : d.p.fen, { right: v.i > 0 && !d.gave && !(d.p.played && v.tab === 1), marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx && !(v.lines[v.tab].name === "你剛才走的" && !v.walk) ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : GREEN]] : [], slide });
+  board.set(m ? m.after : d.p.fen, { movable: !!nx, right: v.i > 0 && !d.gave && !(d.p.played && v.tab === 1), marks: m ? [m.from, m.to] : squares(d.p.last), arrows: nx && !v.quiz && !(v.lines[v.tab].name === "你剛才走的" && !v.walk) ? [[uci(nx), v.tab === 1 && d.p.played && v.i <= 1 ? RED : GREEN]] : [], slide });
 }
-const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.walk = true; v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
+const stepLine = (i, tab) => { const v = drill.view; if (tab != null) { v.tab = tab; i = 0; } v.walk = true; v.quiz = false; v.note = ""; v.i = Math.max(0, Math.min(replay(drill.p.fen, v.lines[v.tab].moves).length, i)); showLine(); panel(); };
 async function nextQ() {
   if (setName === FRESH && !queue.length) {
     const b = $("[data-act=nextq]"), d = drill; if (nextQ.on) return; nextQ.on = true; const slow = setTimeout(() => { if (b) b.textContent = "準備中…"; }, 150);
@@ -1079,7 +1091,7 @@ function spinTo(b) {
   const j = +b.dataset.i, a = b.dataset.act, s = spin; s.moved = true;
   for (const x of s.el.querySelectorAll(".on")) x.classList.remove("on"); b.classList.add("on");
   if (performance.now() - (s.snd || 0) > 90) { s.snd = performance.now(); moveSound(a === "seek" ? G.moves[j - 1] : a === "lseek" ? G.line.moves[j - 1] : replay(drill.p.fen, drill.view.lines[drill.view.tab].moves)[j - 1]); }
-  if (a === "ply") { drill.view.walk = true; drill.view.i = j; } else if (a === "seek") { G.line = null; G.i = j; } else G.line.j = j;
+  if (a === "ply") { Object.assign(drill.view, { walk: true, i: j, quiz: false, note: "" }); } else if (a === "seek") { G.line = null; G.i = j; } else G.line.j = j;
   s.draw ||= requestAnimationFrame(() => { s.draw = 0; if (!spin) return; if (page === "drill" && drill?.view) showLine(false, true); else if (page === "games" && G && !G.sum) drawGame({ quick: true }); });
 }
 /** 正中間的那一步。位置只在開始滑或棋譜重畫後量一次 */

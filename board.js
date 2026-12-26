@@ -23,7 +23,7 @@ const arrow = (x1, y1, x2, y2, color) => {
 };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** 棋子滑一步的時間；連續換步時會自動縮短，才跟得上手 */
-const GLIDE = 470, GLIDE_MIN = 150;
+const GLIDE = 170, GLIDE_MIN = 110;
 
 /** 自己畫的箭頭顏色：預設橘，Shift 綠、Ctrl 紅、Alt 藍；標記格子預設紅 */
 const PEN = { "": "rgba(240,150,30,.85)", shift: "rgba(120,176,60,.88)", ctrl: "rgba(222,72,50,.85)", alt: "rgba(60,150,215,.88)" };
