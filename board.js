@@ -1,6 +1,7 @@
 // 棋盤元件：點選或拖曳走子、升變、箭頭、走子動畫
 import { Chess } from "./chess.js";
 import { NAME } from "./analysis.js";
+import { feelBoard } from "./feel.js";
 
 export const GREEN = "rgba(36,115,74,.88)", RED = "rgba(206,66,44,.82)", ORANGE = "rgba(236,158,44,.86)", LIME = "rgba(120,176,74,.9)";
 const FILES = "abcdefgh";
@@ -23,7 +24,7 @@ export class Board {
     this.el = el; this.orient = orient; this.onMove = onMove;
     el.className = "frame";
     el.innerHTML = `<div class="board"></div><svg class="arrows" viewBox="0 0 8 8"></svg><div class="promo" hidden></div>`;
-    [this.grid, this.svg, this.promo] = el.children;
+    [this.grid, this.svg, this.promo] = el.children; if (onMove) feelBoard(this.grid);
     this.grid.onpointerdown = e => this.down(e);
     this.grid.onpointermove = e => this.drag(e);
     this.grid.onpointerup = e => this.up(e);

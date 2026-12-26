@@ -493,3 +493,7 @@ dialog.legend{max-width:520px;max-height:calc(var(--h) - 24px);overflow:auto}
 .strip .line:has(button){scroll-snap-type:x mandatory;overscroll-behavior-x:contain}.strip .line button{scroll-snap-align:center}
 .strip .line:has(button)::before,.strip .line:has(button)::after{content:"";flex:0 0 50%}
 @media(max-width:340px){.rev .who{gap:5px}.rev .who time{min-width:0;padding:1px 6px;font-size:14px}.rev .caps i{width:16px;height:16px}}
+/* iPhone 的震動：看不見的開關（見 feel.js） */
+label.tick-board.tick-board{display:contents;font-size:inherit;color:inherit}label.tick.tick.tick{position:absolute;inset:0;display:block;min-height:0;margin:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.tick-sw{position:absolute!important;width:1px!important;height:1px!important;margin:0!important;visibility:hidden;pointer-events:none}
+:is(.look,.bar-main) button:has(>.tick){position:relative}

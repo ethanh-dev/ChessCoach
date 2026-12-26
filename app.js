@@ -1,6 +1,6 @@
 // © 2026 Ethan，保留所有權利，見 LICENSE
 import { play, wake, moveKind, setLoud, hasSilent } from "./sound.js";
-import { feel, setFeel, canFeel } from "./feel.js";
+import { feel, setFeel, canFeel, viaSwitch } from "./feel.js";
 import { Chess } from "./chess.js";
 import { Engine } from "./engine.js";
 import { analyzeGame, replay, isGood, winp, uci, drillLine, isStale, CAT, PHASES, CLOCKS, SPENT, describe, removal, balance, classify, reclassify, RULES, clocksOf, plainer, phaseOf, NAME, VALUE, exchange } from "./analysis.js";
@@ -1182,7 +1182,7 @@ function settings() {
       <label><input type="checkbox" data-change="rated"${opts.rated ? " checked" : ""}>只抓計分對局</label>
       <div class="row"><button class="primary" data-act="sync"${job || !sources().length ? " disabled" : ""}>立即同步</button><button data-act="stop"${job ? "" : " disabled"}>停止</button></div>${syncLine()}
       <details><summary>改用 PGN 檔的內容</summary><form data-form="pgn"><label>你在棋譜裡的名稱<input name="user" value="${esc(accounts.chess || accounts.lichess)}" autocomplete="off" autocapitalize="off" spellcheck="false" required></label><label style="margin-top:10px">棋譜<textarea name="pgn" rows="5" required></textarea></label><div class="row"><button${job ? " disabled" : ""}>分析棋譜</button></div></form></details></div>
-    <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${hasSilent ? `<label style="margin-top:10px"><input type="checkbox" data-change="loud"${opts.loud === false ? "" : " checked"}>靜音模式也播放音效（會暫停正在播的音樂）</label>` : ""}${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>走棋時震動</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p>${removed ? `<div class="row"><button data-act="unoff">恢復不再考的 ${removed} 題</button></div>` : ""}</div>
+    <div class="card"><h2>練習</h2><div class="fields"><label>每天新題加複習<select data-change="daily">${o("daily", [5, 10, 15, 20, 30, 50].map(n => [n, n + " 題"]))}</select></label></div><label><input type="checkbox" data-change="sound"${opts.sound ? " checked" : ""}>音效：走棋、吃子、將軍、答對答錯</label>${hasSilent ? `<label style="margin-top:10px"><input type="checkbox" data-change="loud"${opts.loud === false ? "" : " checked"}>靜音模式也播放音效（會暫停正在播的音樂）</label>` : ""}${canFeel ? `<label style="margin-top:10px"><input type="checkbox" data-change="haptic"${opts.haptic ? " checked" : ""}>${viaSwitch ? "點選走棋和按按鈕時輕震一下" : "走棋時震動"}</label>` : ""}<p class="mute" style="margin:12px 0 0">複習間隔會自動調整：答得又快又對就拉長，看過提示或想很久就縮短，答錯隔天再考。</p>${removed ? `<div class="row"><button data-act="unoff">恢復不再考的 ${removed} 題</button></div>` : ""}</div>
     ${installCard(true)}
     <div class="card"><h2>備份</h2><p>${cloudOn && cloud.token ? "進度會自動存到雲端。想自己留一份時再匯出。" : "資料只存在這個瀏覽器。換手機或電腦時，匯出後到另一台匯入。"}</p><div class="row"><button data-act="export"${games.length ? "" : " disabled"}>匯出備份</button><button data-act="import">匯入備份</button></div><p class="err" id="import-note" role="status"></p></div>
     <p class="mute">${NOT_AFFILIATED}<a href="#privacy">隱私權說明</a></p>
